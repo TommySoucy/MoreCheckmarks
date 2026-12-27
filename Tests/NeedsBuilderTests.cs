@@ -103,6 +103,30 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
+        public void FindWithSameHandoverOfSeveralItemsCountsOnce()
+        {
+            var find = Find("bolt", 5);
+            find.ItemIds = new[] { "bolt", "nut" };
+            var hand = Hand("bolt", 5);
+            hand.ItemIds = new[] { "nut", "bolt" };
+
+            var index = Build(Quest("A", NeedTime.Now, find, hand));
+
+            Assert.Equal(5, Assert.Single(index.For("bolt").Flexible).Amount);
+            Assert.Single(index.For("nut").Flexible);
+        }
+
+        [Theory]
+        [InlineData(ObjectiveKind.Leave)]
+        [InlineData(ObjectiveKind.Beacon)]
+        public void PlacedItemsAreSubtracted(ObjectiveKind kind)
+        {
+            var index = Build(Quest("A", NeedTime.Now, Objective(kind, "bolt", 5, 2, false)));
+
+            Assert.Equal(3, Assert.Single(Needs(index)).Amount);
+        }
+
+        [Fact]
         public void SeveralItemsBecomeFlexible()
         {
             var objective = Hand("bolt", 5, fir: true);
