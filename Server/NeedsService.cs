@@ -206,6 +206,7 @@ public class NeedsService(
                     if (condition.Status?.Contains(status) != true && !entry.Prerequisites.Contains(target))
                     {
                         entry.Prerequisites.Add(target);
+                        if (HasToFail(condition)) entry.HaveToFail.Add(target);
                     }
                 }
             }
@@ -249,7 +250,12 @@ public class NeedsService(
         }
     }
 
-    private static List<string> Targets(QuestCondition condition) =>
+    /// <summary>The quest opens only when another one fails.</summary>
+    internal static bool HasToFail(QuestCondition condition) =>
+        condition.Status is { Count: > 0 } wanted
+        && wanted.All(status => status is QuestStatusEnum.Fail or QuestStatusEnum.MarkedAsFailed);
+
+    internal static List<string> Targets(QuestCondition condition) =>
         condition.Target!.IsList ? condition.Target.List! : [condition.Target.Item!];
 
     private void AddCrafts(NeedsPayload payload)
@@ -290,8 +296,42 @@ public class NeedsService(
 
     private void AddBarters(NeedsPayload payload, Dictionary<MongoId, string> traderNames)
     {
-        // Traders of other mods too. The server loads them in no fixed order, but a tooltip lists only the first
-        // few barters, so they are sorted. By id gives the order of SPT's Traders class.
+        foreach (var (traderId, assort) in Assorts())
+        {
+            foreach (var offer in OffersOf(traderId, assort))
+            {
+                try
+                {
+                    var items = PriceItems(offer.Price);
+                    if (items.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    payload.Barters.Add(new PayloadBarter
+                    {
+                        TraderId = traderId,
+                        TraderName = traderNames.GetValueOrDefault(traderId) ?? traderId,
+                        Level = offer.Level,
+                        Product = ProductOf(offer),
+                        Items = items
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Skipped($"offer of {traderId}", offer.Id, ex);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// What every trader sells, traders of other mods too. The server loads them in no fixed order, but a tooltip
+    /// lists only the first few barters, so they are sorted. By id gives the order of SPT's Traders class.
+    /// </summary>
+    internal List<(MongoId TraderId, TraderAssort Assort)> Assorts()
+    {
+        var assorts = new List<(MongoId, TraderAssort)>();
         foreach (var (traderId, trader) in tradersTable.OrderBy(entry => entry.Key.ToString(), StringComparer.Ordinal))
         {
             try
@@ -301,7 +341,7 @@ public class NeedsService(
                              ?? trader?.Assort;
                 if (assort != null)
                 {
-                    AddOffers(payload, traderId, traderNames.GetValueOrDefault(traderId) ?? traderId, assort);
+                    assorts.Add((traderId, assort));
                 }
             }
             catch (Exception ex)
@@ -309,59 +349,64 @@ public class NeedsService(
                 Skipped("trader", traderId, ex);
             }
         }
+
+        return assorts;
     }
 
-    private void AddOffers(NeedsPayload payload, string traderId, string traderName, TraderAssort assort)
+    /// <summary>One way of paying for one offer. Nobody has checked it yet, so parts may be missing.</summary>
+    internal readonly record struct Offer(MongoId Id, MongoId? Item, int? LoyaltyLevel, List<BarterScheme> Price)
     {
-        var products = new Dictionary<MongoId, MongoId>();
-        // The lists are live, so copy them before reading.
-        foreach (var item in assort.Items.ToArray())
-        {
-            try
-            {
-                products.TryAdd(item.Id, item.Template);
-            }
-            catch (Exception ex)
-            {
-                Skipped("assort item of", traderName, ex);
-            }
-        }
+        public int Level => LoyaltyLevel ?? throw new InvalidDataException("no loyalty level");
+    }
 
-        foreach (var (offerId, alternatives) in assort.BarterScheme.ToArray())
-        {
-            if (alternatives == null)
-            {
-                Skipped($"offer of {traderName}", offerId, new InvalidDataException("no price"));
-                continue;
-            }
+    internal string ProductOf(Offer offer) =>
+        KnownItem(offer.Item ?? throw new InvalidDataException("nothing is sold"));
 
-            // Each way of paying is a barter of its own.
-            foreach (var price in alternatives.ToArray())
+    internal List<Offer> OffersOf(MongoId traderId, TraderAssort assort)
+    {
+        var offers = new List<Offer>();
+        try
+        {
+            var products = new Dictionary<MongoId, MongoId>();
+            // The lists are live, so copy them before reading.
+            foreach (var item in assort.Items.ToArray())
             {
                 try
                 {
-                    var items = PriceItems(price);
-                    if (items.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    payload.Barters.Add(new PayloadBarter
-                    {
-                        TraderId = traderId,
-                        TraderName = traderName,
-                        Level = assort.LoyalLevelItems[offerId],
-                        Product = KnownItem(products[offerId]),
-                        Items = items
-                    });
+                    products.TryAdd(item.Id, item.Template);
                 }
                 catch (Exception ex)
                 {
-                    Skipped($"offer of {traderName}", offerId, ex);
+                    Skipped("assort item of", traderId, ex);
+                }
+            }
+
+            foreach (var (offerId, alternatives) in assort.BarterScheme.ToArray())
+            {
+                try
+                {
+                    // Each way of paying is an offer of its own.
+                    foreach (var price in alternatives?.ToArray() ?? throw new InvalidDataException("no price"))
+                    {
+                        offers.Add(new Offer(offerId, products.TryGetValue(offerId, out var product) ? product : default(MongoId?),
+                            assort.LoyalLevelItems.TryGetValue(offerId, out var level) ? level : null, price));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Skipped($"offer of {traderId}", offerId, ex);
                 }
             }
         }
+        catch (Exception ex)
+        {
+            Skipped("trader", traderId, ex);
+        }
+
+        return offers;
     }
+
+    internal static bool IsMoney(MongoId id) => id == Money.ROUBLES || id == Money.DOLLARS || id == Money.EUROS;
 
     /// <summary>What an offer costs besides money.</summary>
     private List<PayloadItem> PriceItems(List<BarterScheme> price)
@@ -369,7 +414,7 @@ public class NeedsService(
         var totals = new Dictionary<string, double>();
         foreach (var part in price)
         {
-            if (part.Template == Money.ROUBLES || part.Template == Money.DOLLARS || part.Template == Money.EUROS)
+            if (IsMoney(part.Template))
             {
                 continue;
             }
@@ -382,13 +427,13 @@ public class NeedsService(
     }
 
     /// <summary>Whole amounts of the summed-up items. What adds up to nothing is left out.</summary>
-    private static List<PayloadItem> Items(Dictionary<string, double> totals) =>
+    internal static List<PayloadItem> Items(Dictionary<string, double> totals) =>
         totals
             .Where(total => total.Value > 0)
             .Select(total => new PayloadItem { Id = total.Key, Amount = (int)Math.Ceiling(total.Value) })
             .ToList();
 
-    private string KnownItem(MongoId id) =>
+    internal string KnownItem(MongoId id) =>
         templateTable.Items.ContainsKey(id) ? id : throw new InvalidDataException($"unknown item {id}");
 
     private void Skipped(string what, string? id, Exception ex) =>

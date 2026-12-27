@@ -105,17 +105,28 @@ namespace MoreCheckmarks.Rules
         public List<ObjectiveInput> Objectives;
         public List<string> Prerequisites;
         public bool OtherGate;
+
+        /// <summary>Those of the prerequisites that have to fail.</summary>
+        public List<string> HaveToFail = new List<string>();
         public List<string> ExclusiveWith;
     }
 
     public sealed class HideoutLevelInput
     {
         public string AreaId;
+
+        /// <summary>The number of the game's EAreaType.</summary>
+        public int Area;
+
         public string Label;
         public int Level;
         public int CurrentLevel;
         public bool Upgrading;
         public bool OtherRequirementsMet;
+
+        /// <summary>What is not met besides items. Null when nobody has read it.</summary>
+        public List<Gate> Gates;
+
         public List<ItemAmount> Items;
     }
 
@@ -145,6 +156,12 @@ namespace MoreCheckmarks.Rules
 
         /// <summary>How far away a need is. Null when that is not known or does not apply.</summary>
         public int? Steps;
+
+        /// <summary>The nearest quest when there are several with this label. Null for the hideout.</summary>
+        public string QuestId;
+
+        /// <summary>The hideout level that needs it. Null for quests.</summary>
+        public HideoutLevelInput HideoutLevel;
     }
 
     /// <summary>A need that any of several items can fill. One instance is shared by all of them.</summary>
@@ -155,6 +172,7 @@ namespace MoreCheckmarks.Rules
         public bool Fir;
         public NeedTime Time;
         public string Label;
+        public string QuestId;
     }
 
     public sealed class CraftUse

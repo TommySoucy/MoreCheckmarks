@@ -179,6 +179,7 @@ namespace MoreCheckmarks.Rules
             Objectives = objectives ?? new List<ObjectiveInput>(),
             Prerequisites = sent?.Prerequisites ?? new List<string>(),
             OtherGate = sent?.OtherGate ?? false,
+            HaveToFail = sent?.HaveToFail ?? new List<string>(),
             ExclusiveWith = sent?.ExclusiveWith ?? new List<string>()
         };
     }

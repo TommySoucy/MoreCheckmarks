@@ -23,6 +23,7 @@ namespace MoreCheckmarks
         private static ConfigEntry<MarkStyle> _style;
         private static ConfigEntry<TooltipMode> _tooltip;
         private static ConfigEntry<KeyboardShortcut> _detailsKey;
+        private static ConfigEntry<KeyboardShortcut> _pageKey;
         private static ConfigEntry<LookAhead> _lookAhead;
         private static ConfigEntry<FirMode> _fir;
         private static ConfigEntry<UseMode> _quests;
@@ -40,6 +41,8 @@ namespace MoreCheckmarks
 
         private static KeyCode _mainKey;
         private static KeyCode[] _modifiers = Array.Empty<KeyCode>();
+        private static KeyCode _pageMainKey;
+        private static KeyCode[] _pageModifiers = Array.Empty<KeyCode>();
 
         /// <summary>Counts down while binding, so that the menu keeps the order of binding.</summary>
         private static int _order = 100;
@@ -63,14 +66,18 @@ namespace MoreCheckmarks
         /// </summary>
         public static bool DetailsKeyHeld()
         {
-            if (_mainKey == KeyCode.None) return false;
+            return _mainKey != KeyCode.None && UnityInput.Current.GetKey(_mainKey) && AreHeld(_modifiers);
+        }
 
-            var input = UnityInput.Current;
-            if (!input.GetKey(_mainKey)) return false;
+        /// <summary>Whether the key of the item page went down in this frame. Call on the main thread only.</summary>
+        public static bool PageKeyPressed() =>
+            _pageMainKey != KeyCode.None && UnityInput.Current.GetKeyDown(_pageMainKey) && AreHeld(_pageModifiers);
 
-            foreach (var modifier in _modifiers)
+        private static bool AreHeld(KeyCode[] keys)
+        {
+            foreach (var key in keys)
             {
-                if (!input.GetKey(modifier)) return false;
+                if (!UnityInput.Current.GetKey(key)) return false;
             }
 
             return true;
@@ -89,6 +96,11 @@ namespace MoreCheckmarks
             _detailsKey = Add(file, Look, "Details key", new KeyboardShortcut(KeyCode.LeftAlt),
                 "Hold this key over any item to see everything it is used for.");
             if (!IsUsable(_detailsKey.Value)) _detailsKey.Value = (KeyboardShortcut)_detailsKey.DefaultValue;
+
+            _pageKey = Add(file, Look, "Item page key", new KeyboardShortcut(KeyCode.J),
+                "Press this key over any item to open a page with everything about it: quests and the way to them, " +
+                "crafts, barters and how to get it. It is also in the right-click menu as \"Details\".");
+            if (!IsUsable(_pageKey.Value)) _pageKey.Value = (KeyboardShortcut)_pageKey.DefaultValue;
 
             _lookAhead = Add(file, Counts, "Look ahead", d.LookAhead,
                 "\"Now and later\" also counts quests and hideout levels you cannot work on yet. " +
@@ -181,6 +193,9 @@ namespace MoreCheckmarks
             var shortcut = _detailsKey.Value;
             _mainKey = shortcut.MainKey;
             _modifiers = shortcut.Modifiers.ToArray();
+            shortcut = _pageKey.Value;
+            _pageMainKey = shortcut.MainKey;
+            _pageModifiers = shortcut.Modifiers.ToArray();
             DebugLog = _debugLog.Value;
         }
 

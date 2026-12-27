@@ -31,7 +31,7 @@ namespace MoreCheckmarks.Game
 
         // ---- What the player needs and has. The needs are always those of the PMC.
 
-        private static readonly NeedsIndex NoNeeds = NeedsBuilder.Build(new QuestInput[0], new HideoutLevelInput[0],
+        internal static readonly NeedsIndex NoNeeds = NeedsBuilder.Build(new QuestInput[0], new HideoutLevelInput[0],
             new CraftInput[0], new BarterInput[0], new HashSet<string>());
 
         private static readonly OwnedCounts Counts = new OwnedCounts();
@@ -52,6 +52,19 @@ namespace MoreCheckmarks.Game
 
         private static readonly Dictionary<string, TraderState> Traders =
             new Dictionary<string, TraderState>(StringComparer.Ordinal);
+
+        // ---- For the item page
+
+        private static readonly Dictionary<string, GlobalConfiguration.TraderSettings> TraderInfos =
+            new Dictionary<string, GlobalConfiguration.TraderSettings>(StringComparer.Ordinal);
+
+        private static List<QuestInput> _questInputs = new List<QuestInput>();
+        private static HashSet<string> _excluded = new HashSet<string>(StringComparer.Ordinal);
+        private static int _playerLevel;
+        private static PageDetails _details;
+        private static bool _detailsAsked;
+        private static bool _detailsFailed;
+        private static int _detailsNumber;
 
         private static NeedsPayload _payload = new NeedsPayload();
         private static ServerQuests _server = ServerQuests.None;
@@ -146,7 +159,8 @@ namespace MoreCheckmarks.Game
                     if (Plan.RetryDue(now)) Ask(Plan.Next());
                 }
 
-                while (ServerClient.TryTake(out var answer)) Take(answer);
+                while (ServerClient.TryTake(out ServerClient.Answer answer)) Take(answer);
+                while (ServerClient.TryTake(out ServerClient.DetailsAnswer details)) Take(details);
                 EnsureFresh();
             }
             catch (Exception e)
@@ -328,13 +342,91 @@ namespace MoreCheckmarks.Game
                 Traders.Clear();
                 _payload = new NeedsPayload();
                 _server = ServerQuests.None;
+                _questInputs = new List<QuestInput>();
+                TraderInfos.Clear();
                 Counts.Clear();
                 Index = NoNeeds;
             }
 
             GameItems.Forget();
+            ForgetDetails();
             Ask(Plan.Start(Environment.TickCount64));
         }
+
+        /// <summary>An answer that is still on its way is for the old profile.</summary>
+        private static void ForgetDetails()
+        {
+            _details = null;
+            _detailsAsked = _detailsFailed = false;
+            _detailsNumber++;
+        }
+
+        /// <summary>Asks the server for what only the item page shows, unless that is there or on its way.</summary>
+        /// <param name="onlyFirst">Do not ask again when the server could not answer.</param>
+        public static void NeedDetails(bool onlyFirst = false)
+        {
+            if (_details != null || (_detailsAsked && (onlyFirst || !_detailsFailed))) return;
+
+            _detailsAsked = true;
+            _detailsFailed = false;
+            _detailsNumber++;
+            Debug($"Request {_detailsNumber} for details");
+            ServerClient.AskDetails(_detailsNumber);
+        }
+
+        private static void Take(ServerClient.DetailsAnswer answer)
+        {
+            if (answer.Number != _detailsNumber) return;
+
+            _details = answer.Details;
+            _detailsFailed = answer.Details == null;
+            if (_detailsFailed)
+                Plugin.LogSource.LogWarning($"The server half of MoreCheckmarks sends no details for the item page: {answer.Error}");
+            else
+                Debug($"Request {answer.Number} for details answered");
+            ItemPage.RedrawSoon();
+        }
+
+        /// <summary>What the rules of the item page look at, as it is now.</summary>
+        public static PageWorld PageWorld()
+        {
+            var unfinished = new Dictionary<string, QuestInput>(StringComparer.Ordinal);
+            foreach (var quest in _questInputs)
+            {
+                if (quest?.Id != null && !_excluded.Contains(quest.Id)) unfinished.TryAdd(quest.Id, quest);
+            }
+
+            return new PageWorld
+            {
+                Index = Index,
+                Quests = unfinished,
+                ExcludedQuests = _excluded,
+                Details = _details,
+                DetailsFailed = _detailsFailed,
+                AreaLevels = AreaLevels,
+                Traders = Traders,
+                PlayerLevel = _playerLevel,
+                Settings = Settings.Rules,
+                StatusOf = id => id != null && _known.TryGetValue(id, out var quest) ? quest.Status : null,
+                OwnedOf = OwnedOf,
+                IsUsable = GameItems.IsUsable,
+                IsExamined = IsExamined,
+                ItemName = GameItems.ItemName,
+                TraderName = GameItems.TraderName,
+                SkillName = GameItems.Localized,
+                AreaName = area => GameItems.Localized($"hideout_area_{area}_name"),
+                ItemType = GameItems.TypeName
+            };
+        }
+
+        /// <summary>Null when the trader is not known.</summary>
+        public static GlobalConfiguration.TraderSettings TraderInfo(string traderId) =>
+            traderId == null ? null : TraderInfos.GetValueOrDefault(traderId);
+
+        /// <summary>An item the player has not examined yet must stay a surprise.</summary>
+        public static bool IsExamined(Item item) => _inventory?.Examined(item) ?? false;
+
+        private static bool IsExamined(string itemId) => _inventory?.Examined(new MongoID(itemId)) ?? false;
 
         private static void Ask(int number)
         {
@@ -423,6 +515,7 @@ namespace MoreCheckmarks.Game
                 {
                     HideoutReader.Read(Levels, AreaLevels);
                     ReadTraders(_profile, Traders);
+                    _playerLevel = _profile.Info.Level;
                     var known = NewKnown();
                     QuestReader.Read(_quests, known);
                     _known = known;
@@ -436,10 +529,13 @@ namespace MoreCheckmarks.Game
                 var read = Stopwatch.GetElapsedTime(start);
 
                 var quests = QuestInputs.Merge(_known.Values, _server);
+                var excluded = QuestInputs.Excluded(_known.Values, _server);
                 Index = NeedsBuilder.Build(quests, Levels,
                     RecipeInputs.Crafts(_payload.Crafts, AreaLevels, GameItems.ItemName, GameItems.IsUsable),
                     RecipeInputs.Barters(_payload.Barters, Traders, GameItems.TraderName, GameItems.IsUsable),
-                    QuestInputs.Excluded(_known.Values, _server));
+                    excluded);
+                _questInputs = quests;
+                _excluded = excluded;
 
                 if (Settings.DebugLog)
                 {
@@ -470,7 +566,11 @@ namespace MoreCheckmarks.Game
                 {
                     var info = trader.Value;
                     if (info != null)
-                        traders[info.Id] = new TraderState(info.LoyaltyLevel, info.Unlocked, info.Disabled);
+                    {
+                        var id = info.Id;
+                        traders[id] = new TraderState(info.LoyaltyLevel, info.Unlocked, info.Disabled, info.Standing);
+                        TraderInfos[id] = info.Settings;
+                    }
                 }
                 catch (Exception e)
                 {

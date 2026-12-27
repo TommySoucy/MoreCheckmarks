@@ -114,7 +114,7 @@ namespace MoreCheckmarks.Game
             var id = GameItems.IdOf(_item);
             if (id == null || (_mark is not null && _item.QuestItem)) return Said.GameText;
 
-            Texts.Stash = GameItems.Localized("STASH") ?? "STASH"; // in English the word is the key itself
+            GameItems.TakeWords();
             var uses = Tracker.Index.For(id);
             var owned = Tracker.OwnedOf(id);
             var wishlisted = Wishlist.Has(id, _item);

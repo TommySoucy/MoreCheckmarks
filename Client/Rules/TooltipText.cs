@@ -14,7 +14,7 @@ namespace MoreCheckmarks.Rules
         /// <summary>How many sources the clean text names.</summary>
         private const int MaxNamed = 2;
 
-        private const string FirColor = "#dd831a";
+        internal const string FirColor = "#dd831a";
 
         /// <summary>The short tooltip. Null when there is nothing to say.</summary>
         public static string Clean(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s) =>
@@ -97,7 +97,7 @@ namespace MoreCheckmarks.Rules
         }
 
         /// <summary>The needs of one time, as one entry for each source.</summary>
-        private static List<Need> NeedsOf(ItemUses uses, NeedTime time, bool byFir, RuleSettings s)
+        internal static List<Need> NeedsOf(ItemUses uses, NeedTime time, bool byFir, RuleSettings s)
         {
             var needs = new List<Need>();
             if (time == NeedTime.Later && s.LookAhead == LookAhead.NowOnly) return needs;
@@ -121,7 +121,12 @@ namespace MoreCheckmarks.Rules
 
                 entry.Amount += need.Amount;
                 if (need.Steps != null && (entry.Steps == null || need.Steps < entry.Steps))
+                {
                     entry.Steps = need.Steps;
+                    entry.QuestId = need.QuestId;
+                    entry.HideoutLevel = need.HideoutLevel;
+                }
+
                 return;
             }
 
@@ -132,7 +137,9 @@ namespace MoreCheckmarks.Rules
                 Time = need.Time,
                 Source = need.Source,
                 Label = need.Label,
-                Steps = need.Steps
+                Steps = need.Steps,
+                QuestId = need.QuestId,
+                HideoutLevel = need.HideoutLevel
             });
         }
 
@@ -224,7 +231,7 @@ namespace MoreCheckmarks.Rules
             return order != 0 ? order : b.Fir.CompareTo(a.Fir);
         }
 
-        private static void AppendOwned(StringBuilder text, string label, long total, long fir)
+        internal static void AppendOwned(StringBuilder text, string label, long total, long fir)
         {
             text.Append(label).Append(' ').Append(total);
             if (fir > 0)
@@ -232,7 +239,7 @@ namespace MoreCheckmarks.Rules
         }
 
         /// <summary>A name from the game or a mod, which must not be read as a tag.</summary>
-        private static string Safe(string name) => name?.Replace('<', '\u2039');
+        internal static string Safe(string name) => name?.Replace('<', '\u2039');
 
         private static string Orange(long amount) => "<color=" + FirColor + ">" + amount + "</color>";
 

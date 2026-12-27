@@ -118,6 +118,17 @@ namespace MoreCheckmarks.Game
             return entry?.Mark != null;
         }
 
+        /// <summary>Whether the game asks for this weapon for an accepted quest, as far as it is on screen.</summary>
+        public static bool IsAskedFor(Item item)
+        {
+            foreach (var entry in Entries.Values)
+            {
+                if (entry.GameSaysNeeded == true && entry.Item != null && entry.Item.Pointer == item.Pointer) return true;
+            }
+
+            return false;
+        }
+
         private static void Draw(Entry entry, bool justShown)
         {
             if (!IsExamined(entry))

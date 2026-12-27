@@ -53,8 +53,8 @@ namespace MoreCheckmarks.Rules
                         steps.Add(quest.Id, away = QuestDistance.Compute(quest.Id, unfinished, excluded));
 
                     var label = LabelOf(quest);
-                    AddNeed(needs, item.Key, share.Any, false, quest.Time, NeedSource.Quest, label, away);
-                    AddNeed(needs, item.Key, share.Fir, true, quest.Time, NeedSource.Quest, label, away);
+                    AddNeed(needs, item.Key, share.Any, false, quest.Time, NeedSource.Quest, label, away, quest.Id, null);
+                    AddNeed(needs, item.Key, share.Fir, true, quest.Time, NeedSource.Quest, label, away, quest.Id, null);
                 }
             }
         }
@@ -87,7 +87,8 @@ namespace MoreCheckmarks.Rules
                         Amount = amount,
                         Fir = objective.Fir,
                         Time = quest.Time,
-                        Label = LabelOf(quest)
+                        Label = LabelOf(quest),
+                        QuestId = quest.Id
                     };
                     foreach (var itemId in itemIds)
                         UsesOf(index, itemId).Flexible.Add(flexible);
@@ -169,7 +170,7 @@ namespace MoreCheckmarks.Rules
         private static bool Excludes(QuestInput quest, QuestInput other) =>
             quest.ExclusiveWith != null && quest.ExclusiveWith.Contains(other.Id);
 
-        private static string LabelOf(QuestInput quest)
+        internal static string LabelOf(QuestInput quest)
         {
             if (!string.IsNullOrEmpty(quest.Name)) return quest.Name;
             return quest.Story ? Texts.MainStory : Texts.HiddenQuest;
@@ -191,7 +192,7 @@ namespace MoreCheckmarks.Rules
                     if (item?.ItemId == null) continue;
 
                     AddNeed(UsesOf(index, item.ItemId).Needs, item.ItemId, item.Amount, item.Fir, time,
-                        NeedSource.Hideout, label, steps);
+                        NeedSource.Hideout, label, steps, null, level);
                 }
             }
         }
@@ -249,7 +250,7 @@ namespace MoreCheckmarks.Rules
 
         /// <summary>Adds a need, or adds its amount to the one with the same label, time and FiR.</summary>
         private static void AddNeed(List<Need> needs, string itemId, long amount, bool fir, NeedTime time,
-            NeedSource source, string label, int? steps)
+            NeedSource source, string label, int? steps, string questId, HideoutLevelInput level)
         {
             if (amount <= 0) return;
 
@@ -259,7 +260,12 @@ namespace MoreCheckmarks.Rules
 
                 need.Amount += amount;
                 if (steps != null && (need.Steps == null || steps < need.Steps))
+                {
                     need.Steps = steps;
+                    need.QuestId = questId;
+                    need.HideoutLevel = level;
+                }
+
                 return;
             }
 
@@ -271,7 +277,9 @@ namespace MoreCheckmarks.Rules
                 Time = time,
                 Source = source,
                 Label = label,
-                Steps = steps
+                Steps = steps,
+                QuestId = questId,
+                HideoutLevel = level
             });
         }
 

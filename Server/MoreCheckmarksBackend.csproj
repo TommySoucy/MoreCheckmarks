@@ -7,7 +7,7 @@
         <Nullable>enable</Nullable>
         <OutputType>Library</OutputType>
         <!-- Single source of truth: MoreCheckmarksBackend.Version reads this off the assembly. -->
-        <Version>4.0.0</Version>
+        <Version>4.1.0</Version>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
         <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
         <PlatformTarget>x64</PlatformTarget>
@@ -59,6 +59,7 @@
     <ItemGroup>
         <!-- The contract with the client, which compiles the same file. -->
         <Compile Include="..\Client\Rules\NeedsPayload.cs" Link="NeedsPayload.cs" />
+        <Compile Include="..\Client\Rules\DetailsPayload.cs" Link="DetailsPayload.cs" />
     </ItemGroup>
 
     <ItemGroup>

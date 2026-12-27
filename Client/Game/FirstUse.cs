@@ -149,6 +149,7 @@ namespace MoreCheckmarks.Game
             _ = ui.PriceTooltip;
             yield return null;
             _ = ui.Tooltip?._label?.text;
+            foreach (var step in ItemPage.FirstUse()) yield return step;
         }
     }
 }

@@ -64,6 +64,9 @@ namespace MoreCheckmarks.Rules
         /// <summary>Quests whose state still blocks this one.</summary>
         [JsonPropertyName("prerequisites")] public List<string> Prerequisites { get; set; } = new List<string>();
 
+        /// <summary>Those of them that have to fail. Doing one closes this quest, so the item page does not send the player there.</summary>
+        [JsonPropertyName("haveToFail")] public List<string> HaveToFail { get; set; } = new List<string>();
+
         /// <summary>Something other than quests or the player level blocks this one.</summary>
         [JsonPropertyName("otherGate")] public bool OtherGate { get; set; }
 
