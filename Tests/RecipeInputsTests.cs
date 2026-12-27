@@ -49,32 +49,42 @@ namespace MoreCheckmarks.Tests
             Assert.Equal("bolt", Assert.Single(Assert.Single(Crafts(Craft(1, "case", "unknown", "bolt"))).Items).ItemId);
         }
 
-        private static List<BarterInput> Barters(string gameName, int? loyalty, params string[] items) =>
+        private static List<BarterInput> Barters(string gameName, TraderState? trader, params string[] items) =>
             RecipeInputs.Barters(
                 new[] { new PayloadBarter { TraderId = "t", TraderName = "Prapor", Level = 2, Items = Items(items) } },
-                loyalty == null ? new Dictionary<string, int>() : new Dictionary<string, int> { ["t"] = loyalty.Value },
+                trader == null
+                    ? new Dictionary<string, TraderState>()
+                    : new Dictionary<string, TraderState> { ["t"] = trader.Value },
                 id => gameName, id => id != "unknown");
 
         [Theory]
-        [InlineData(1, false)]
-        [InlineData(2, true)]
-        [InlineData(null, false)] // a trader that is not unlocked
-        public void BarterNeedsTheLoyaltyLevel(int? loyalty, bool expected)
+        [InlineData(1, true, false, false)]
+        [InlineData(2, true, false, true)]
+        [InlineData(3, true, false, true)]
+        [InlineData(2, false, false, false)] // not unlocked yet
+        [InlineData(2, true, true, false)] // switched off
+        public void BarterNeedsAnOpenTraderAndTheLoyaltyLevel(int loyalty, bool unlocked, bool disabled, bool expected)
         {
-            var barter = Assert.Single(Barters("Prapor (fr)", loyalty, "bolt"));
+            var barter = Assert.Single(Barters("Prapor (fr)", new TraderState(loyalty, unlocked, disabled), "bolt"));
             Assert.Equal((expected, 2, "Prapor (fr)"), (barter.Available, barter.Level, barter.TraderLabel));
+        }
+
+        [Fact]
+        public void BarterOfAnUnknownTraderIsNotAvailable()
+        {
+            Assert.False(Assert.Single(Barters("Prapor", null, "bolt")).Available);
         }
 
         [Fact]
         public void TraderWithoutAGameNameKeepsTheNameOfTheServer()
         {
-            Assert.Equal("Prapor", Assert.Single(Barters(null, 1, "bolt")).TraderLabel);
+            Assert.Equal("Prapor", Assert.Single(Barters(null, null, "bolt")).TraderLabel);
         }
 
         [Fact]
         public void BartersWithoutItemsAreDropped()
         {
-            Assert.Empty(Barters("Prapor", 1, "unknown"));
+            Assert.Empty(Barters("Prapor", null, "unknown"));
         }
 
         [Theory]

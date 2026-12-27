@@ -105,6 +105,29 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
+        public void MissingNameIsAskedForAgainUntilItIsThere()
+        {
+            string name = null;
+            var asked = 0;
+            var server = new ServerQuests(new[] { Sent("a"), Sent("hidden", false) }, new string[0],
+                id =>
+                {
+                    asked++;
+                    return name;
+                }, id => true);
+
+            string NameOfA() => QuestInputs.Merge(new KnownQuest[0], server).Single(q => q.Id == "a").Name;
+
+            Assert.Null(NameOfA());
+            name = "At last";
+            Assert.Equal("At last", NameOfA());
+            var before = asked;
+            Assert.Equal("At last", NameOfA());
+            Assert.Equal(before, asked);
+            Assert.Null(QuestInputs.Merge(new KnownQuest[0], server).Single(q => q.Id == "hidden").Name);
+        }
+
+        [Fact]
         public void UnknownQuestsComeFromTheServerAsLater()
         {
             var quest = Assert.Single(QuestInputs.Merge(new KnownQuest[0], Server(Sent("b"))));

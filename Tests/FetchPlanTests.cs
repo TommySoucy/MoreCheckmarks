@@ -41,16 +41,18 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
-        public void StoppedPlanTakesNoAnswer()
+        public void AnswerThatCannotBeReadCountsAsAFailedTry()
         {
             var plan = new FetchPlan();
+            var old = plan.Start(0);
             var request = plan.Start(0);
-            plan.Stop();
-            Assert.False(plan.Succeeded(request));
+            Assert.False(plan.IsCurrent(old));
+            Assert.True(plan.IsCurrent(request));
 
-            plan.Failed(plan.Start(0), 0);
-            plan.Stop();
-            Assert.False(plan.RetryDue(60000));
+            // Looking at the answer does not take it, so it can still fail.
+            Assert.False(plan.Failed(request, 100));
+            Assert.False(plan.IsCurrent(request));
+            Assert.True(plan.RetryDue(5100));
         }
 
         [Fact]

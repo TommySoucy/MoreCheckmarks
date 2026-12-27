@@ -33,6 +33,9 @@ namespace MoreCheckmarks.Rules
             return Send();
         }
 
+        /// <summary>Whether this is the answer that is waited for.</summary>
+        public bool IsCurrent(int number) => _waiting && number == _number;
+
         /// <summary>False when the answer is not the one that is waited for.</summary>
         public bool Succeeded(int number) => Take(number);
 
@@ -52,14 +55,6 @@ namespace MoreCheckmarks.Rules
         /// </summary>
         public bool Holds(long now) => _waiting && now < _holdUntil;
 
-        /// <summary>Takes no answer any more.</summary>
-        public void Stop()
-        {
-            _number++;
-            _waiting = false;
-            _retryAt = long.MaxValue;
-        }
-
         private int Send()
         {
             _waiting = true;
@@ -69,7 +64,7 @@ namespace MoreCheckmarks.Rules
 
         private bool Take(int number)
         {
-            if (!_waiting || number != _number) return false;
+            if (!IsCurrent(number)) return false;
 
             _waiting = false;
             _holdUntil = long.MinValue;

@@ -3,6 +3,13 @@ using System.Collections.Generic;
 
 namespace MoreCheckmarks.Rules
 {
+    /// <summary>How the player stands with a trader.</summary>
+    public readonly record struct TraderState(int LoyaltyLevel, bool Unlocked, bool Disabled)
+    {
+        /// <summary>A trader that is still locked has a loyalty level too, but sells nothing.</summary>
+        public bool Sells(int level) => Unlocked && !Disabled && LoyaltyLevel >= level;
+    }
+
     /// <summary>Turns the server's crafts and barters into inputs, with what the player can use today.</summary>
     public static class RecipeInputs
     {
@@ -35,10 +42,10 @@ namespace MoreCheckmarks.Rules
             return inputs;
         }
 
-        /// <param name="loyaltyLevels">The loyalty level of every trader that is unlocked.</param>
+        /// <param name="traders">Every trader the player knows, by id.</param>
         /// <param name="traderName">The game's name of a trader, null when it has none.</param>
         public static List<BarterInput> Barters(IEnumerable<PayloadBarter> barters,
-            IReadOnlyDictionary<string, int> loyaltyLevels, Func<string, string> traderName,
+            IReadOnlyDictionary<string, TraderState> traders, Func<string, string> traderName,
             Func<string, bool> isUsable)
         {
             var inputs = new List<BarterInput>();
@@ -53,7 +60,7 @@ namespace MoreCheckmarks.Rules
                 {
                     TraderLabel = traderName(barter.TraderId) ?? barter.TraderName,
                     Level = barter.Level,
-                    Available = loyaltyLevels.TryGetValue(barter.TraderId, out var level) && level >= barter.Level,
+                    Available = traders.TryGetValue(barter.TraderId, out var trader) && trader.Sells(barter.Level),
                     Items = items
                 });
             }

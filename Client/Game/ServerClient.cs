@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using MoreCheckmarks.Rules;
 using SPTushonka.Common.Http;
@@ -27,7 +28,10 @@ namespace MoreCheckmarks.Game
             public Task<byte[]> Get(string path) => SendAsync(HttpMethod.Get, path, null);
         }
 
-        private static readonly Lazy<QuietClient> Http = new Lazy<QuietClient>(() => new QuietClient());
+        // This mode does not keep an exception, so the next try can make the client after all.
+        private static readonly Lazy<QuietClient> Http =
+            new Lazy<QuietClient>(() => new QuietClient(), LazyThreadSafetyMode.PublicationOnly);
+
         private static readonly ConcurrentQueue<Answer> Answers = new ConcurrentQueue<Answer>();
 
         /// <summary>Returns at once. The answer can be taken in a later frame.</summary>

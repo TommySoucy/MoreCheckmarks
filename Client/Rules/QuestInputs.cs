@@ -37,9 +37,13 @@ namespace MoreCheckmarks.Rules
 
         public readonly HashSet<string> Excluded;
 
+        private readonly Func<string, string> _nameOf;
+        private readonly List<QuestInput> _nameless = new List<QuestInput>();
+
         public ServerQuests(IEnumerable<PayloadQuest> quests, IEnumerable<string> excluded,
             Func<string, string> nameOf, Func<string, bool> isUsable)
         {
+            _nameOf = nameOf;
             Excluded = new HashSet<string>(excluded.Where(id => id != null), StringComparer.Ordinal);
             foreach (var quest in quests)
             {
@@ -55,10 +59,14 @@ namespace MoreCheckmarks.Rules
                     if (input != null) objectives.Add(input);
                 }
 
-                Later.Add(QuestInputs.Input(quest.Id, quest.HasName ? nameOf(quest.Id) : null, quest.Story,
-                    NeedTime.Later, objectives, quest));
+                var later = QuestInputs.Input(quest.Id, null, quest.Story, NeedTime.Later, objectives, quest);
+                Later.Add(later);
+                if (quest.HasName) _nameless.Add(later);
             }
         }
+
+        /// <summary>Asks for the names that are still missing. The game may load its texts later.</summary>
+        internal void FindNames() => _nameless.RemoveAll(quest => (quest.Name = _nameOf(quest.Id)) != null);
     }
 
     /// <summary>Puts the quests of the game and of the server together.</summary>
@@ -124,6 +132,7 @@ namespace MoreCheckmarks.Rules
         /// </summary>
         public static List<QuestInput> Merge(IReadOnlyCollection<KnownQuest> known, ServerQuests server)
         {
+            server.FindNames();
             var quests = new List<QuestInput>(server.Later.Count + known.Count);
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var quest in known)

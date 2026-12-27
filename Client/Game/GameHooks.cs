@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Diz.Binding;
 using EFT;
 using EFT.Hideout;
 using EFT.InventoryLogic;
@@ -63,49 +62,53 @@ namespace MoreCheckmarks.Game
 
         public static void Listen(QuestController quests)
         {
-            Add(() => quests.add_OnNewQuestsAdded(QuestAdded), () => quests.remove_OnNewQuestsAdded(QuestAdded));
-            Add(() => quests.add_OnConditionalStatusChanged(QuestStatus),
-                () => quests.remove_OnConditionalStatusChanged(QuestStatus));
+            Add(() => quests, q => q.add_OnNewQuestsAdded(QuestAdded), q => q.remove_OnNewQuestsAdded(QuestAdded));
+            Add(() => quests, q => q.add_OnConditionalStatusChanged(QuestStatus),
+                q => q.remove_OnConditionalStatusChanged(QuestStatus));
 
             // Daily quests are loaded late and leave when they expire, without either of the events above.
-            var list = quests.Quests.ItemsChanged;
-            Add(() => list.add__onChange(QuestList), () => list.remove__onChange(QuestList));
+            Add(() => quests.Quests.ItemsChanged, list => list.add__onChange(QuestList),
+                list => list.remove__onChange(QuestList));
 
-            var progress = quests.ConditionsConnectorsManager;
-            Add(() => progress.add_OnConditionValueChanged(QuestProgress),
-                () => progress.remove_OnConditionValueChanged(QuestProgress));
+            Add(() => quests.ConditionsConnectorsManager, m => m.add_OnConditionValueChanged(QuestProgress),
+                m => m.remove_OnConditionValueChanged(QuestProgress));
         }
 
         public static void Listen(InventoryController inventory)
         {
-            Add(() => inventory.add_AddItemEvent(ItemAdded), () => inventory.remove_AddItemEvent(ItemAdded));
-            Add(() => inventory.add_RemoveItemEvent(ItemRemoved),
-                () => inventory.remove_RemoveItemEvent(ItemRemoved));
-            Add(() => inventory.add_RefreshItemEvent(ItemChanged),
-                () => inventory.remove_RefreshItemEvent(ItemChanged));
+            Add(() => inventory, i => i.add_AddItemEvent(ItemAdded), i => i.remove_AddItemEvent(ItemAdded));
+            Add(() => inventory, i => i.add_RemoveItemEvent(ItemRemoved), i => i.remove_RemoveItemEvent(ItemRemoved));
+            Add(() => inventory, i => i.add_RefreshItemEvent(ItemChanged),
+                i => i.remove_RefreshItemEvent(ItemChanged));
         }
 
         public static void Listen(HideoutRepresentation hideout)
         {
-            Add(() => hideout.add_OnAreaUpdated(AreaChanged), () => hideout.remove_OnAreaUpdated(AreaChanged));
+            Add(() => hideout, h => h.add_OnAreaUpdated(AreaChanged), h => h.remove_OnAreaUpdated(AreaChanged));
 
             // The event above comes only when a level is finished, not when one is started.
-            foreach (var area in hideout.AreaDatas)
+            try
             {
-                BindableEvent status = area.StatusUpdated;
-                BindableEvent<bool> level = area.LevelUpdated;
-                Add(() => status.add__onChange(AreaChanged), () => status.remove__onChange(AreaChanged));
-                Add(() => level.add__onChange(AreaLevel), () => level.remove__onChange(AreaLevel));
+                foreach (var area in hideout.AreaDatas)
+                {
+                    Add(() => area.StatusUpdated, e => e.add__onChange(AreaChanged),
+                        e => e.remove__onChange(AreaChanged));
+                    Add(() => area.LevelUpdated, e => e.add__onChange(AreaLevel), e => e.remove__onChange(AreaLevel));
+                }
+            }
+            catch (Exception e)
+            {
+                Tracker.LogOnce("Could not listen to the hideout", e);
             }
         }
 
         /// <summary>Hideout levels, crafts and barters depend on trader and skill levels.</summary>
         public static void Listen(Profile profile)
         {
-            Add(() => profile.add_OnTraderLoyaltyChanged(TraderLevel),
-                () => profile.remove_OnTraderLoyaltyChanged(TraderLevel));
-            var skills = profile.Skills;
-            Add(() => skills.add_OnSkillLevelChanged(SkillLevel), () => skills.remove_OnSkillLevelChanged(SkillLevel));
+            Add(() => profile, p => p.add_OnTraderLoyaltyChanged(TraderLevel),
+                p => p.remove_OnTraderLoyaltyChanged(TraderLevel));
+            Add(() => profile.Skills, s => s.add_OnSkillLevelChanged(SkillLevel),
+                s => s.remove_OnSkillLevelChanged(SkillLevel));
         }
 
         public static void StopListening()
@@ -125,13 +128,14 @@ namespace MoreCheckmarks.Game
             Undo.Clear();
         }
 
-        /// <summary>One event that cannot be used must not cost the others.</summary>
-        private static void Add(Action listen, Action undo)
+        /// <summary>One event that cannot be used, or not even be found, must not cost the others.</summary>
+        private static void Add<T>(Func<T> find, Action<T> listen, Action<T> undo)
         {
             try
             {
-                listen();
-                Undo.Add(undo);
+                var source = find();
+                listen(source);
+                Undo.Add(() => undo(source));
             }
             catch (Exception e)
             {

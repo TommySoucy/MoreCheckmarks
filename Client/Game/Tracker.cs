@@ -42,14 +42,13 @@ namespace MoreCheckmarks.Game
 
         // ---- The last that was read. Kept in a raid, where hideout and stash are gone.
 
-        private static readonly Dictionary<string, KnownQuest> Known =
-            new Dictionary<string, KnownQuest>(StringComparer.Ordinal);
+        private static Dictionary<string, KnownQuest> _known = NewKnown();
 
         private static readonly List<HideoutLevelInput> Levels = new List<HideoutLevelInput>();
         private static readonly Dictionary<int, int> AreaLevels = new Dictionary<int, int>();
 
-        private static readonly Dictionary<string, int> LoyaltyLevels =
-            new Dictionary<string, int>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, TraderState> Traders =
+            new Dictionary<string, TraderState>(StringComparer.Ordinal);
 
         private static NeedsPayload _payload = new NeedsPayload();
         private static ServerQuests _server = ServerQuests.None;
@@ -68,10 +67,8 @@ namespace MoreCheckmarks.Game
         // ---- What is due
 
         private static readonly FetchPlan Plan = new FetchPlan();
-        private static bool _needsDue;
-        private static bool _countsDue;
-        private static string _needsWhy;
-        private static string _countsWhy;
+        private static readonly DueWork NeedsWork = new DueWork();
+        private static readonly DueWork CountWork = new DueWork();
         private static int _events;
         private static long _nextLook;
         private static int _workedIn = -1;
@@ -82,16 +79,14 @@ namespace MoreCheckmarks.Game
         /// <summary>Quests, the hideout or what the server said changed.</summary>
         public static void NeedsDue(string why)
         {
-            if (!_needsDue) _needsWhy = why;
-            _needsDue = true;
+            NeedsWork.Mark(why);
             _events++;
         }
 
         /// <summary>Items were added, removed or changed.</summary>
         public static void CountsDue(string why)
         {
-            if (!_countsDue) _countsWhy = why;
-            _countsDue = true;
+            CountWork.Mark(why);
             _events++;
         }
 
@@ -101,10 +96,11 @@ namespace MoreCheckmarks.Game
         /// <summary>Does what is due. Call it before reading <see cref="Index"/> or <see cref="OwnedOf"/>.</summary>
         public static void EnsureFresh()
         {
-            if ((!_needsDue && !_countsDue) || _working) return;
+            if ((!NeedsWork.IsMarked && !CountWork.IsMarked) || _working) return;
 
-            var needs = _needsDue && !Plan.Holds(Environment.TickCount64);
-            if (!needs && !_countsDue) return;
+            var now = Environment.TickCount64;
+            var needs = NeedsWork.IsDue(now) && !Plan.Holds(now);
+            if (!needs && !CountWork.IsDue(now)) return;
 
             var frame = Time.frameCount;
             if (frame == _workedIn) return;
@@ -113,9 +109,10 @@ namespace MoreCheckmarks.Game
             _working = true;
             try
             {
-                if (needs) Rebuild();
-                Recount();
-                RaiseUpdated();
+                var changed = needs && Rebuild(now);
+                if (needs) CountWork.Mark("needs");
+                if (CountWork.IsDue(now)) changed |= Recount(now);
+                if (changed) RaiseUpdated();
             }
             finally
             {
@@ -182,17 +179,22 @@ namespace MoreCheckmarks.Game
             var areas = hideout?.AreaDatas;
             var area = areas != null && areas.Count > 0 ? areas[0] : null;
 
+            var id = profile.Id;
             var sameProfile = _place == Place.Menu && Address(_profile) == Address(profile);
             if (!Arrive(Place.Menu, profile, quests, inventory, hideout, area)) return;
 
-            GameHooks.Listen(quests);
-            GameHooks.Listen(inventory);
-            GameHooks.Listen(profile);
-            if (area != null) GameHooks.Listen(hideout);
-
-            if (!sameProfile) LoadProfile(profile.Id);
+            // First what must not be missed. This comes only once for each arrival.
+            if (!sameProfile) LoadProfile(id);
             NeedsDue("menu");
             CountsDue("menu");
+
+            Hook(() =>
+            {
+                GameHooks.Listen(quests);
+                GameHooks.Listen(inventory);
+                GameHooks.Listen(profile);
+                if (area != null) GameHooks.Listen(hideout);
+            });
         }
 
         private static void LookAtRaid(Player player)
@@ -202,16 +204,36 @@ namespace MoreCheckmarks.Game
             var inventory = player.InventoryController;
             if (profile == null || inventory?.Inventory == null) return;
 
+            var id = profile.Id;
             var asScav = profile.Side == EPlayerSide.Savage;
+            var pmcQuests = !asScav && quests?.Quests != null;
             if (!Arrive(asScav ? Place.ScavRaid : Place.Raid, profile, quests, inventory, player)) return;
 
-            GameHooks.Listen(inventory);
             CountsDue("raid");
-            if (asScav || quests?.Quests == null) return;
+            if (pmcQuests)
+            {
+                if (id != _profileId) LoadProfile(id);
+                NeedsDue("raid");
+            }
 
-            GameHooks.Listen(quests);
-            if (profile.Id != _profileId) LoadProfile(profile.Id);
-            NeedsDue("raid");
+            Hook(() =>
+            {
+                GameHooks.Listen(inventory);
+                if (pmcQuests) GameHooks.Listen(quests);
+            });
+        }
+
+        /// <summary>Without its events the list is still right at the menu, in the raid and on every hover.</summary>
+        private static void Hook(Action hook)
+        {
+            try
+            {
+                hook();
+            }
+            catch (Exception e)
+            {
+                LogOnce("Could not use the events of the game", e);
+            }
         }
 
         /// <summary>Returns false when nothing is new.</summary>
@@ -224,12 +246,14 @@ namespace MoreCheckmarks.Game
                 same = Address(_anchors[i]) == Address(anchors[i]);
             if (same) return false;
 
-            GameHooks.StopListening();
+            Hook(GameHooks.StopListening);
             _place = place;
             _profile = profile;
             _quests = quests;
             _inventory = inventory;
             _anchors = anchors.ToArray();
+            NeedsWork.Hurry();
+            CountWork.Hurry();
             Debug($"Reading from: {place}");
             return true;
         }
@@ -238,7 +262,7 @@ namespace MoreCheckmarks.Game
         {
             if (_place == Place.Nowhere) return;
 
-            GameHooks.StopListening();
+            Hook(GameHooks.StopListening);
             _place = Place.Nowhere;
             _profile = null;
             _quests = null;
@@ -257,10 +281,10 @@ namespace MoreCheckmarks.Game
             {
                 // Another player. Nothing of the last one may be left.
                 _profileId = profileId;
-                Known.Clear();
+                _known.Clear();
                 Levels.Clear();
                 AreaLevels.Clear();
-                LoyaltyLevels.Clear();
+                Traders.Clear();
                 _payload = new NeedsPayload();
                 _server = ServerQuests.None;
                 Counts.Clear();
@@ -279,110 +303,158 @@ namespace MoreCheckmarks.Game
 
         private static void Take(ServerClient.Answer answer)
         {
-            if (answer.Payload == null)
-            {
-                Debug($"Request {answer.Number} failed: {answer.Error}");
-                if (Plan.Failed(answer.Number, Environment.TickCount64))
-                {
-                    Plugin.LogSource.LogError(
-                        "The server half of MoreCheckmarks gives no answer, so later quests, crafts and barters " +
-                        $"are missing. Is it installed? ({answer.Error})");
-                }
-
-                return;
-            }
-
-            if (!Plan.Succeeded(answer.Number))
+            if (!Plan.IsCurrent(answer.Number))
             {
                 Debug($"Request {answer.Number}: answer dropped, a newer one is on its way");
                 return;
             }
 
+            var error = answer.Error;
+            if (answer.Payload != null)
+            {
+                try
+                {
+                    UseAnswer(answer);
+                    Plan.Succeeded(answer.Number);
+                    return;
+                }
+                catch (Exception e)
+                {
+                    LogOnce("Could not use the answer of the server", e);
+                    error = e.Message;
+                }
+            }
+
+            Debug($"Request {answer.Number} failed: {error}");
+            if (Plan.Failed(answer.Number, Environment.TickCount64))
+            {
+                Plugin.LogSource.LogError(
+                    "The server half of MoreCheckmarks gives no usable answer, so later quests, crafts and barters " +
+                    $"are missing. Is it installed? ({error})");
+            }
+        }
+
+        private static void UseAnswer(ServerClient.Answer answer)
+        {
             var start = Stopwatch.GetTimestamp();
             var payload = answer.Payload;
             _server = new ServerQuests(payload.Quests, payload.ExcludedQuestIds, GameItems.QuestName,
                 GameItems.IsUsable);
             _payload = payload;
-            Debug($"Request {answer.Number}: {_payload.Quests.Count} quests, {_payload.Crafts.Count} crafts, " +
-                  $"{_payload.Barters.Count} barters, {_payload.ExcludedQuestIds.Count} excluded, " +
-                  $"{Stopwatch.GetElapsedTime(start).TotalMilliseconds:0.00} ms");
             NeedsDue("server answer");
+            Debug($"Request {answer.Number}: {payload.Quests.Count} quests, {payload.Crafts.Count} crafts, " +
+                  $"{payload.Barters.Count} barters, {payload.ExcludedQuestIds.Count} excluded, " +
+                  $"{Stopwatch.GetElapsedTime(start).TotalMilliseconds:0.00} ms");
         }
 
         // ---- The work
 
-        private static void Rebuild()
+        /// <summary>Returns false when it failed. The last list stays in use then.</summary>
+        private static bool Rebuild(long now)
         {
-            _needsDue = false;
+            NeedsWork.Begin();
             var start = Stopwatch.GetTimestamp();
             try
             {
                 if (_place == Place.Menu)
                 {
-                    Known.Clear();
                     HideoutReader.Read(Levels, AreaLevels);
-                    ReadLoyaltyLevels(_profile);
+                    ReadTraders(_profile);
+                    var known = NewKnown();
+                    QuestReader.Read(_quests, known);
+                    _known = known;
+                }
+                else if (_place == Place.Raid)
+                {
+                    // A raid may know fewer quests than the menu, so they are only added.
+                    QuestReader.Read(_quests, _known);
                 }
 
-                // A raid may know fewer quests than the menu, so there they are only added.
-                if (_place == Place.Menu || _place == Place.Raid) QuestReader.Read(_quests, Known);
                 var read = Stopwatch.GetElapsedTime(start);
 
-                var quests = QuestInputs.Merge(Known.Values, _server);
+                var quests = QuestInputs.Merge(_known.Values, _server);
                 Index = NeedsBuilder.Build(quests, Levels,
                     RecipeInputs.Crafts(_payload.Crafts, AreaLevels, GameItems.ItemName, GameItems.IsUsable),
-                    RecipeInputs.Barters(_payload.Barters, LoyaltyLevels, GameItems.TraderName, GameItems.IsUsable),
-                    QuestInputs.Excluded(Known.Values, _server));
+                    RecipeInputs.Barters(_payload.Barters, Traders, GameItems.TraderName, GameItems.IsUsable),
+                    QuestInputs.Excluded(_known.Values, _server));
 
                 if (Settings.DebugLog)
                 {
-                    Debug($"Rebuild ({_needsWhy}): {quests.Count} quests, {Known.Count} known to the game, " +
+                    Debug($"Rebuild ({NeedsWork.Why}): {quests.Count} quests, {_known.Count} known to the game, " +
                           $"{Levels.Count} hideout levels, {Stopwatch.GetElapsedTime(start).TotalMilliseconds:0.00} ms, " +
                           $"{read.TotalMilliseconds:0.00} of it reading");
                 }
+
+                return true;
             }
             catch (Exception e)
             {
                 LogOnce("Could not rebuild the needs", e);
+                NeedsWork.Failed(now);
+                return false;
             }
         }
 
-        private static void ReadLoyaltyLevels(Profile profile)
+        private static Dictionary<string, KnownQuest> NewKnown() =>
+            new Dictionary<string, KnownQuest>(StringComparer.Ordinal);
+
+        private static void ReadTraders(Profile profile)
         {
-            LoyaltyLevels.Clear();
+            Traders.Clear();
             foreach (var trader in profile.TradersInfo)
             {
-                var info = trader.Value;
-                if (info != null && info.Unlocked && !info.Disabled) LoyaltyLevels[info.Id] = info.LoyaltyLevel;
+                try
+                {
+                    var info = trader.Value;
+                    if (info != null)
+                        Traders[info.Id] = new TraderState(info.LoyaltyLevel, info.Unlocked, info.Disabled);
+                }
+                catch (Exception e)
+                {
+                    LogOnce("Could not read a trader", e);
+                }
             }
         }
 
-        private static void Recount()
+        /// <summary>Returns false when nothing was counted. The last numbers stay in use then.</summary>
+        private static bool Recount(long now)
         {
-            _countsDue = false;
+            CountWork.Begin();
             var events = _events;
             _events = 0;
-            if (_place == Place.Nowhere) return;
+            if (_place == Place.Nowhere) return false;
 
             var start = Stopwatch.GetTimestamp();
             try
             {
+                var inventory = _inventory.Inventory;
+                if (_place == Place.Menu && inventory.Stash == null)
+                {
+                    // A raid is loading. The game takes the stash away long before the menu, and nothing would be
+                    // left of it for the whole raid. The raid counts at once when it is there.
+                    Debug($"Recount ({CountWork.Why}) put off, the stash is not there");
+                    CountWork.Failed(now);
+                    return false;
+                }
+
                 var items = _place == Place.Menu
-                    ? InventoryReader.CountMenu(_inventory.Inventory, Counts)
-                    : InventoryReader.CountRaid(_inventory.Inventory, _place == Place.ScavRaid, Counts);
+                    ? InventoryReader.CountMenu(inventory, Counts)
+                    : InventoryReader.CountRaid(inventory, _place == Place.ScavRaid, Counts);
 
                 if (Settings.DebugLog)
                 {
-                    Debug($"Recount ({_countsWhy ?? "needs"}, {events} events, frame {_workedIn}): {items} items, " +
+                    Debug($"Recount ({CountWork.Why}, {events} events, frame {_workedIn}): {items} items, " +
                           $"{Stopwatch.GetElapsedTime(start).TotalMilliseconds:0.00} ms");
                 }
+
+                return true;
             }
             catch (Exception e)
             {
                 LogOnce("Could not count the items", e);
+                CountWork.Failed(now);
+                return false;
             }
-
-            _countsWhy = null;
         }
 
         private static void RaiseUpdated()
