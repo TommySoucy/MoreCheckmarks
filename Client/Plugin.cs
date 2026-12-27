@@ -9,7 +9,8 @@ using SPTushonka.Reflection.Patching;
 namespace MoreCheckmarks
 {
     [BepInPlugin(Guid, Name, PluginInfo.Version)]
-    [BepInDependency("com.sptushonka.core")]
+    // The core of SPT has the version of SPT, so BepInEx does not load the mod on any other than 5.0.
+    [BepInDependency("com.sptushonka.core", "~5.0.0")]
     public class Plugin : BasePlugin
     {
         public const string Guid = "VIP.TommySoucy.MoreCheckmarks";
