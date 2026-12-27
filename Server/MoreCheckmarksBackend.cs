@@ -14,9 +14,6 @@ namespace MoreCheckmarks;
 /// You don't have to do anything with it, other than fill it out.
 /// All properties must be implemented; properties you don't use may be left null.
 /// It is read by the mod loader when this mod is loaded.
-///
-/// SPT 4.1 replaced the AbstractModMetadata abstract class with the IModMetadata interface, so
-/// these are interface implementations rather than overrides, and IsBundleMod became HasPrepatcher.
 /// </summary>
 public record ModMetadata : IModMetadata
 {
@@ -24,8 +21,7 @@ public record ModMetadata : IModMetadata
     public string Name { get; init; } = "MoreCheckmarksBackend";
     public string Author { get; init; } = "VIP";
     public List<string>? Contributors { get; init; }
-    // Taken from <Version> in the csproj so the two cannot drift (they already had: the csproj
-    // said 2.2.0 while this said 2.3.0).
+    // Taken from <Version> in the csproj, so that the two cannot drift.
     public SemanticVersioning.Version Version { get; init; } =
         new(typeof(ModMetadata).Assembly.GetName().Version!.ToString(3));
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
@@ -37,9 +33,7 @@ public record ModMetadata : IModMetadata
     public string License { get; init; } = "MIT";
 }
 
-// 4.1 removed OnLoadOrder.Database and OnLoadOrder.PostDBModLoader (the tables are injected
-// directly now, so they are always populated). PostLoad runs after trader registration and the
-// callback stages, which is what this mod's reads actually need.
+// PostLoad runs after trader registration and the callback stages, which is what this mod's reads need.
 [Injectable(InjectionType = InjectionType.Singleton, TypePriority = OnLoadOrder.PostLoad)]
 public class MoreCheckmarksServer(
     ISptLogger<MoreCheckmarksServer> logger,

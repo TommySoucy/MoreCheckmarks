@@ -1,17 +1,19 @@
+using System;
 using System.Collections.Generic;
+using MoreCheckmarks.Rules;
 using Xunit;
 
 namespace MoreCheckmarks.Tests
 {
     public class QuestPrerequisitesTests
     {
-        private static Dictionary<string, HashSet<string>> Map(
+        private static Func<string, IEnumerable<string>> Map(
             params (string quest, string[] prereqs)[] entries)
         {
             var d = new Dictionary<string, HashSet<string>>();
             foreach (var (quest, prereqs) in entries)
                 d[quest] = new HashSet<string>(prereqs);
-            return d;
+            return id => d.TryGetValue(id, out var prereqs) ? prereqs : null;
         }
 
         [Fact]

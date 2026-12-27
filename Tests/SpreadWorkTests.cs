@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using MoreCheckmarks.Rules;
 using Xunit;
 
@@ -73,6 +74,77 @@ namespace MoreCheckmarks.Tests
             var work = Work(Failing(), 6);
             Assert.Throws<InvalidOperationException>(() => work.Continue());
             Assert.True(work.Continue());
+        }
+
+        [Fact]
+        public void APartThatFailsDoesNotCostTheNextOnes()
+        {
+            var failed = new List<Exception>();
+            var error = new InvalidOperationException();
+
+            IEnumerable Failing()
+            {
+                _done++;
+                yield return null;
+                throw error;
+            }
+
+            var work = Work(SpreadWork.InTurn(new[] { Steps(1, 1), Failing(), Steps(2, 1) }, failed.Add), 100);
+            Assert.True(work.Continue());
+            Assert.Equal(4, _done);
+            Assert.Same(error, Assert.Single(failed));
+        }
+
+        [Fact]
+        public void EachPartIsMadeWhenItIsReached()
+        {
+            var made = 0;
+
+            IEnumerable<IEnumerable> Parts()
+            {
+                for (var i = 0; i < 3; i++)
+                {
+                    made++;
+                    yield return Steps(1, 50);
+                }
+            }
+
+            var work = Work(SpreadWork.InTurn(Parts(), _ => { }), 6);
+            Assert.False(work.Continue());
+            Assert.Equal(1, made);
+        }
+
+        [Fact]
+        public void ThereIsAStopBetweenTwoParts()
+        {
+            // These parts have no stop of their own.
+            IEnumerable Slow()
+            {
+                _now += 50;
+                _done++;
+                yield break;
+            }
+
+            var work = Work(SpreadWork.InTurn(new[] { Slow(), Slow() }, _ => { }), 6);
+            Assert.False(work.Continue());
+            Assert.Equal(1, _done);
+        }
+
+        [Fact]
+        public void PartsCanHavePartsOfTheirOwn()
+        {
+            var failed = new List<Exception>();
+
+            IEnumerable Failing()
+            {
+                yield return null;
+                throw new InvalidOperationException();
+            }
+
+            var inner = SpreadWork.InTurn(new[] { Failing(), Steps(1, 1) }, failed.Add);
+            Assert.True(Work(SpreadWork.InTurn(new[] { inner, Steps(1, 1) }, failed.Add), 100).Continue());
+            Assert.Equal(2, _done);
+            Assert.Single(failed);
         }
     }
 }

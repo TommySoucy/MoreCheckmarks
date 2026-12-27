@@ -10,14 +10,13 @@ namespace MoreCheckmarks.Game
     internal static class HideoutReader
     {
         /// <summary>
-        /// Fills both with what the hideout is now. Leaves them as they are and returns false when there is
-        /// no hideout.
+        /// Fills both with what the hideout is now. Leaves them as they are when there is no hideout.
         /// </summary>
         /// <param name="areaLevels">The level of every area, by type.</param>
-        public static bool Read(List<HideoutLevelInput> levels, Dictionary<int, int> areaLevels)
+        public static void Read(List<HideoutLevelInput> levels, Dictionary<int, int> areaLevels)
         {
             var areas = Singleton<HideoutRepresentation>.Instance?.AreaDatas;
-            if (areas == null || areas.Count == 0) return false;
+            if (areas == null || areas.Count == 0) return;
 
             levels.Clear();
             areaLevels.Clear();
@@ -33,8 +32,6 @@ namespace MoreCheckmarks.Game
                     Tracker.LogOnce($"Could not read hideout area {i}", e);
                 }
             }
-
-            return true;
         }
 
         internal static void Read(AreaData area, List<HideoutLevelInput> levels, Dictionary<int, int> areaLevels)
@@ -42,6 +39,7 @@ namespace MoreCheckmarks.Game
             var template = area.Template;
             var current = area.CurrentLevel;
             areaLevels[(int)template.Type] = current;
+            if (template.Stages == null) return;
 
             // Template.Name is in the player's language already, and only the key gives it as it is written.
             var label = GameItems.Localized($"hideout_area_{(int)template.Type}_name") ?? template.Name;

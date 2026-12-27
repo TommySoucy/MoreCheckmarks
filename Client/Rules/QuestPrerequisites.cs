@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace MoreCheckmarks
+namespace MoreCheckmarks.Rules
 {
     /// <summary>
     /// Pure (game-independent) quest-prerequisite graph logic, extracted so it can be unit tested.
@@ -10,19 +10,9 @@ namespace MoreCheckmarks
     {
         /// <summary>
         /// Returns the set of all transitive prerequisite quest ids for <paramref name="questId"/>.
-        /// Does not include <paramref name="questId"/> itself. Terminates on cycles.
+        /// Includes <paramref name="questId"/> itself only when it is part of a cycle. Terminates on cycles.
         /// </summary>
-        public static HashSet<string> ComputeAll(string questId,
-            Dictionary<string, HashSet<string>> directPrereqsByQuest)
-        {
-            return ComputeAll(questId,
-                id => directPrereqsByQuest.TryGetValue(id, out var prereqs) ? prereqs : null);
-        }
-
-        /// <summary>
-        /// The same walk, asking <paramref name="directPrereqsOf"/> for each quest's direct prerequisites.
-        /// It returns null for a quest that has none.
-        /// </summary>
+        /// <param name="directPrereqsOf">The direct prerequisites of a quest, null when it has none.</param>
         public static HashSet<string> ComputeAll(string questId,
             Func<string, IEnumerable<string>> directPrereqsOf)
         {

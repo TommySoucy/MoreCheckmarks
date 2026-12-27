@@ -18,7 +18,7 @@ namespace MoreCheckmarks.Patches
     /// The name and not the action: the button of the selected action is mid grey, and hardly any of the colours
     /// can be read on it.
     /// </summary>
-    internal sealed class LootActionPatch : ModulePatch
+    internal sealed class LootNamePatch : ModulePatch
     {
         public static int Runs;
 
@@ -53,16 +53,20 @@ namespace MoreCheckmarks.Patches
                     if (string.IsNullOrEmpty(name) || name.StartsWith(tag, StringComparison.Ordinal)) continue;
 
                     // The game has the key of the name here and translates it when it draws it. With a tag around
-                    // it, it is no key any more.
+                    // it, it is no key any more. A complete tag in the name itself stays: the game reads it too.
                     action.TargetName = tag + LocalizationExtensions.Localized(name, null) + "</color>";
                 }
             }
             catch (Exception e)
             {
-                Tracker.LogOnce(nameof(LootActionPatch), e);
+                Tracker.LogOnce(nameof(LootNamePatch), e);
             }
         }
 
+        /// <summary>
+        /// The same answer as QuestItemViewPanel.PanelType, from the same two methods of the game. A raid has no
+        /// panel to ask for loose loot.
+        /// </summary>
         private static bool GameSaysNeeded(Player player, Item item)
         {
             var weapon = item.TryCast<Weapon>();

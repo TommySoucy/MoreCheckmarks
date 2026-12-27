@@ -1,3 +1,7 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -17,38 +21,38 @@ public class MoreCheckmarksServerConfig
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
     /// <summary>
-    /// Loads config.json from the given folder. Creates it with defaults if missing or unreadable.
+    /// Loads config.json from the given folder. Creates it with defaults if missing. A file that cannot be
+    /// read is never written over, because the player's list of quests is in it.
     /// Never throws; returns defaults on any error.
     /// </summary>
     public static MoreCheckmarksServerConfig LoadOrCreate(string modFolder, Action<string>? logError = null)
     {
         var path = Path.Combine(modFolder, "config.json");
-        try
+        var fresh = new MoreCheckmarksServerConfig();
+        if (File.Exists(path))
         {
-            if (File.Exists(path))
+            try
             {
-                var json = File.ReadAllText(path);
-                var parsed = JsonSerializer.Deserialize<MoreCheckmarksServerConfig>(json);
-                if (parsed != null)
-                {
-                    parsed.ExcludedQuestIds ??= new();
-                    return parsed;
-                }
+                var parsed = JsonSerializer.Deserialize<MoreCheckmarksServerConfig>(File.ReadAllText(path))
+                             ?? throw new JsonException("It holds no settings.");
+                parsed.ExcludedQuestIds ??= new();
+                return parsed;
+            }
+            catch (Exception ex)
+            {
+                logError?.Invoke($"MoreCheckmarks: could not read {path}, so the default settings are used. " +
+                                 $"The file was not changed. Correct it and restart the server. ({ex.Message})");
+                return fresh;
             }
         }
-        catch (Exception ex)
-        {
-            logError?.Invoke($"Failed to read config.json, using defaults: {ex.Message}");
-        }
 
-        var fresh = new MoreCheckmarksServerConfig();
         try
         {
             File.WriteAllText(path, JsonSerializer.Serialize(fresh, WriteOptions));
         }
         catch (Exception ex)
         {
-            logError?.Invoke($"Failed to write default config.json: {ex.Message}");
+            logError?.Invoke($"MoreCheckmarks: could not create {path}: {ex.Message}");
         }
         return fresh;
     }

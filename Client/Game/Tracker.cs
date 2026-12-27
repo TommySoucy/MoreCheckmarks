@@ -203,8 +203,13 @@ namespace MoreCheckmarks.Game
 
             if (!_firstUseDone)
             {
-                _firstUse ??= new SpreadWork(FirstUse.Steps(profile, quests, inventory), FirstUsePerFrame,
-                    Stopwatch.GetTimestamp);
+                if (_firstUse == null)
+                {
+                    Leave(); // a raid may have cut it short before, and nothing of that raid may be kept
+                    _firstUse = new SpreadWork(FirstUse.Steps(profile, quests, inventory), FirstUsePerFrame,
+                        Stopwatch.GetTimestamp);
+                }
+
                 return;
             }
 
@@ -255,6 +260,7 @@ namespace MoreCheckmarks.Game
             {
                 GameHooks.Listen(inventory);
                 if (pmcQuests) GameHooks.Listen(quests);
+                GameHooks.ListenToLanguage();
             });
         }
 
@@ -373,6 +379,8 @@ namespace MoreCheckmarks.Game
         {
             var start = Stopwatch.GetTimestamp();
             var payload = answer.Payload;
+
+            // FromJson already turns null lists into empty ones. This is a second safeguard.
             if (payload.Crafts == null || payload.Barters == null)
                 throw new InvalidOperationException("The crafts or barters are missing.");
 
@@ -526,7 +534,7 @@ namespace MoreCheckmarks.Game
 
         // ---- Log
 
-        private static void Debug(string text)
+        internal static void Debug(string text)
         {
             if (Settings.DebugLog) Plugin.LogSource.LogInfo(text);
         }

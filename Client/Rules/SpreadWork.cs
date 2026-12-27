@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 
 namespace MoreCheckmarks.Rules
 {
@@ -31,6 +32,32 @@ namespace MoreCheckmarks.Rules
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Several parts, one after another. One that fails is reported and does not cost the next ones.
+        /// </summary>
+        public static IEnumerable InTurn(IEnumerable<IEnumerable> parts, Action<Exception> failed)
+        {
+            foreach (var part in parts)
+            {
+                var steps = part.GetEnumerator();
+                while (Next(steps, failed)) yield return null;
+                yield return null;
+            }
+        }
+
+        private static bool Next(IEnumerator steps, Action<Exception> failed)
+        {
+            try
+            {
+                return steps.MoveNext();
+            }
+            catch (Exception e)
+            {
+                failed(e);
+                return false;
+            }
         }
     }
 }

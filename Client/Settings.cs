@@ -100,7 +100,9 @@ namespace MoreCheckmarks
 
             _quests = Add(file, Uses, "Quests", d.Quests,
                 "What quests give an item. " +
-                "\"Tooltip only\" lists them without a checkmark or a \"would do\" outline.");
+                "\"Tooltip only\" lists them without a checkmark or a \"would do\" outline. " +
+                "\"Off\" and \"Tooltip only\" also hide the game's own checkmark on special quest items and on " +
+                "weapons that fit a quest.");
             _hideout = Add(file, Uses, "Hideout", d.Hideout,
                 "What hideout upgrades give an item. \"Tooltip only\" lists them without a checkmark.");
             _wishlist = Add(file, Uses, "Wishlist", d.Wishlist,

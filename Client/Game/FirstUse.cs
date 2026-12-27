@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using Comfort.Common;
 using EFT;
 using EFT.Hideout;
@@ -9,6 +10,7 @@ using EFT.Quests;
 using EFT.UI;
 using MoreCheckmarks.Rules;
 using GameList = Il2CppSystem.Collections.Generic.List<EFT.InventoryLogic.Item>;
+using TemplateList = Il2CppSystem.Collections.Generic.List<EFT.InventoryLogic.ItemTemplate>;
 
 namespace MoreCheckmarks.Game
 {
@@ -22,8 +24,24 @@ namespace MoreCheckmarks.Game
     {
         public static IEnumerable Steps(Profile profile, QuestController quests, InventoryController inventory)
         {
-            var counts = new OwnedCounts();
             var items = new GameList();
+            foreach (var step in InTurn(new[]
+                     {
+                         Items(inventory, items), Templates(), Areas(), Traders(profile), Quests(quests),
+                         Listeners(profile, quests, inventory), Drawing(items)
+                     }))
+                yield return step;
+        }
+
+        /// <summary>
+        /// A part that fails only costs time later. So it is no error, and must not use up the text of a real one.
+        /// </summary>
+        private static IEnumerable InTurn(IEnumerable<IEnumerable> parts) =>
+            SpreadWork.InTurn(parts, e => Tracker.Debug($"First use: left something out: {e}"));
+
+        private static IEnumerable Items(InventoryController inventory, GameList items)
+        {
+            var counts = new OwnedCounts();
             inventory.Inventory.GetPlayerItemsNonAlloc(items, InventoryReader.AtHome | EPlayerItems.Equipment);
             for (var i = 0; i < items.Count; i++)
             {
@@ -31,51 +49,95 @@ namespace MoreCheckmarks.Game
                 counts.AddStash(GameItems.IdOf(item), item.StackObjectsCount, item.MarkedAsSpawnedInSession);
                 yield return null;
             }
+        }
 
-            // Each kind of item has a class for its template too, also those the player does not own.
-            foreach (var itemTemplate in Singleton<ItemFactory>.Instance.ItemTemplates.Values)
+        /// <summary>Each kind of item has a class for its template too, also those the player does not own.</summary>
+        private static IEnumerable Templates()
+        {
+            // The game may add templates in the meantime, so this walks a copy. It is a list of the game, because
+            // one of ours would need an object for every template at once.
+            var templates = new TemplateList(Singleton<ItemFactory>.Instance.ItemTemplates.Values);
+            for (var i = 0; i < templates.Count; i++)
             {
-                _ = itemTemplate.QuestItem;
+                _ = templates[i]?.QuestItem;
                 yield return null;
             }
+        }
 
+        private static IEnumerable Areas()
+        {
+            var areas = Singleton<HideoutRepresentation>.Instance?.AreaDatas;
             var levels = new List<HideoutLevelInput>();
             var areaLevels = new Dictionary<int, int>();
-            var areas = Singleton<HideoutRepresentation>.Instance?.AreaDatas;
-            for (var i = 0; areas != null && i < areas.Count; i++)
-            {
-                yield return null;
-                var template = areas[i]?.Template;
-                yield return null;
-                _ = template?.Stages?.Count;
-                yield return null;
-                if (template != null) HideoutReader.Read(areas[i], levels, areaLevels);
-            }
+            foreach (var step in InTurn(Enumerable.Range(0, areas?.Count ?? 0)
+                         .Select(i => Area(areas, i, levels, areaLevels))))
+                yield return step;
+        }
+
+        private static IEnumerable Area(Il2CppSystem.Collections.Generic.List<AreaData> areas, int i,
+            List<HideoutLevelInput> levels, Dictionary<int, int> areaLevels)
+        {
+            var template = areas[i]?.Template;
+            if (template == null || !template.Enabled) yield break;
 
             yield return null;
+            _ = template.Stages?.Count;
+            yield return null;
+            HideoutReader.Read(areas[i], levels, areaLevels);
+        }
+
+        private static IEnumerable Traders(Profile profile)
+        {
             Tracker.ReadTraders(profile, new Dictionary<string, TraderState>());
+            yield break;
+        }
 
-            for (var i = 0; i < quests.Quests.Count; i++)
-            {
-                yield return null;
-                var quest = quests.Quests[i];
-                if (quest?.Id is string id) QuestReader.Read(quest, id);
-            }
+        private static IEnumerable Quests(QuestController quests)
+        {
+            foreach (var step in InTurn(Enumerable.Range(0, quests.Quests.Count).Select(i => Quest(quests, i))))
+                yield return step;
+        }
 
-            // Taken back in the same step, so that nothing is heard before the menu is really read.
-            foreach (var listen in new Action[]
-                     {
-                         () => GameHooks.Listen(quests), () => GameHooks.Listen(inventory),
-                         () => GameHooks.Listen(profile), GameHooks.ListenToLanguage,
-                         () => GameHooks.Listen(Singleton<HideoutRepresentation>.Instance)
-                     })
+        private static IEnumerable Quest(QuestController quests, int i)
+        {
+            var quest = quests.Quests[i];
+            if (quest?.Id is string id) QuestReader.Read(quest, id);
+            yield break;
+        }
+
+        private static IEnumerable Listeners(Profile profile, QuestController quests, InventoryController inventory)
+        {
+            var hideout = Singleton<HideoutRepresentation>.Instance;
+            var all = new List<Action>
             {
-                yield return null;
+                () => GameHooks.Listen(quests), () => GameHooks.Listen(inventory),
+                () => GameHooks.Listen(profile), GameHooks.ListenToLanguage
+            };
+            if (hideout?.AreaDatas != null) all.Add(() => GameHooks.Listen(hideout));
+
+            foreach (var step in InTurn(all.Select(Listener))) yield return step;
+        }
+
+        /// <summary>Taken back in the same step, so that nothing is heard before the menu is really read.</summary>
+        private static IEnumerable Listener(Action listen)
+        {
+            try
+            {
                 listen();
+            }
+            finally
+            {
                 GameHooks.StopListening();
             }
 
-            // What the first checkmark and the first tooltip need. Otherwise the inventory opens late for them.
+            yield break;
+        }
+
+        /// <summary>
+        /// What the first checkmark and the first tooltip need. Otherwise the inventory opens late for them.
+        /// </summary>
+        private static IEnumerable Drawing(GameList items)
+        {
             var ui = ItemUiContext.Instance;
             if (!ui) yield break;
 
