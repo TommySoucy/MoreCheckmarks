@@ -17,7 +17,9 @@ namespace MoreCheckmarks;
 /// </summary>
 public record ModMetadata : IModMetadata
 {
-    public string ModGuid { get; init; } = "custom-static-MoreCheckmarksRoutes";
+    // The id of the mod on the mod site, which refuses the archive if a half has another one. Case does not matter
+    // there, so the plugin keeps its capitals: BepInEx names the settings file after them.
+    public string ModGuid { get; init; } = "vip.tommysoucy.morecheckmarks";
     public string Name { get; init; } = "MoreCheckmarksBackend";
     public string Author { get; init; } = "VIP";
     public List<string>? Contributors { get; init; }

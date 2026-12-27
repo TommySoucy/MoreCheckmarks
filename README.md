@@ -1,4 +1,4 @@
-# MoreCheckmarks v4.1.0 for SPT 5.0
+# MoreCheckmarks v4.1.1 for SPT 5.0
 
 Checkmarks and tooltips on the items you need for quests, the hideout, your wishlist, crafts and barters.
 
@@ -196,6 +196,10 @@ Original mod by **TommySoucy**. SPT 4.0 port and new features by TommySoucy & Be
 ---
 
 ## Changelog
+
+### v4.1.1
+
+- The server half now has the same mod ID as the plugin and the mod site. Nothing changes in the game.
 
 ### v4.1.0
 
