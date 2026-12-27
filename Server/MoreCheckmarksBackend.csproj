@@ -57,6 +57,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The contract with the client, which compiles the same file. -->
+        <Compile Include="..\Client\Rules\NeedsPayload.cs" Link="NeedsPayload.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
         <None Include="quest-id-reference.txt" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
