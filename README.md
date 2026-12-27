@@ -207,7 +207,7 @@ Original mod by **TommySoucy**. SPT 4.0 port and new features by TommySoucy & Be
 
 ### v4.0.0
 
-**Requires SPT 5.0.x.** It does not run on SPT 4.1. Stay on v3.0.0 there.
+**Requires SPT 5.0.x.** It does not run on SPT 4.1, and there is no download for SPT 4.1. To build v3.0.0 for it yourself, use the [`4.1` branch](https://github.com/TommySoucy/MoreCheckmarks/tree/4.1).
 
 - New checkmarks: solid for needed now, outline for needed later or enough. A second style colours by quest or hideout.
 - New tooltips: a short summary by default, a detailed one while you hold the details key, on any item.
