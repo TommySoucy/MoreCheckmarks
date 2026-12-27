@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.ComponentModel;
 
 namespace MoreCheckmarks.Rules
 {
@@ -10,17 +11,43 @@ namespace MoreCheckmarks.Rules
 
     public enum ItemState { None, Now, Later, Enough }
 
-    public enum MarkStyle { WhenYouNeedIt, WhyThenWhen }
+    public enum MarkStyle
+    {
+        [Description("When you need it")] WhenYouNeedIt,
+        [Description("Why, then when")] WhyThenWhen,
+    }
 
-    public enum TooltipMode { Clean, Detailed }
+    public enum TooltipMode
+    {
+        [Description("Clean")] Clean,
+        [Description("Detailed")] Detailed,
+    }
 
-    public enum LookAhead { NowAndLater, NowOnly }
+    public enum LookAhead
+    {
+        [Description("Now and later")] NowAndLater,
+        [Description("Now only")] NowOnly,
+    }
 
-    public enum FirMode { FollowEachNeed, Ignore }
+    public enum FirMode
+    {
+        [Description("Follow each need")] FollowEachNeed,
+        [Description("Ignore")] Ignore,
+    }
 
-    public enum UseMode { CheckmarkAndTooltip, TooltipOnly, Off }
+    public enum UseMode
+    {
+        [Description("Checkmark + tooltip")] CheckmarkAndTooltip,
+        [Description("Tooltip only")] TooltipOnly,
+        [Description("Off")] Off,
+    }
 
-    public enum WhichWins { QuestsFirst, HideoutFirst, WishlistFirst }
+    public enum WhichWins
+    {
+        [Description("Quests first")] QuestsFirst,
+        [Description("Hideout first")] HideoutFirst,
+        [Description("Wishlist first")] WishlistFirst,
+    }
 
     public enum MarkColor { Now, Later, Enough, Wishlist, Quest, Hideout, Craft, Barter, FoundInRaid }
 

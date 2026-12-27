@@ -16,6 +16,7 @@ namespace MoreCheckmarks
         public override void Load()
         {
             LogSource = Log;
+            Settings.Bind(Config);
             LogSource.LogInfo($"{Name} {PluginInfo.Version} loaded");
         }
     }
