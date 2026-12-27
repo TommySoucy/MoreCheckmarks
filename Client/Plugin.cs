@@ -1,6 +1,10 @@
+using System;
 using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
+using MoreCheckmarks.Game;
+using MoreCheckmarks.Patches;
+using SPTushonka.Reflection.Patching;
 
 namespace MoreCheckmarks
 {
@@ -17,7 +21,27 @@ namespace MoreCheckmarks
         {
             LogSource = Log;
             Settings.Bind(Config);
+
+            Tracker.Install();
+            AddComponent<Tracker>();
+            Enable(new RaidStartPatch());
+            Enable(new InventoryOpenPatch());
+            Enable(new ItemHoverPatch());
+
             LogSource.LogInfo($"{Name} {PluginInfo.Version} loaded");
+        }
+
+        /// <summary>A patch that no longer fits the game must not take the others down.</summary>
+        private static void Enable(ModulePatch patch)
+        {
+            try
+            {
+                patch.Enable();
+            }
+            catch (Exception e)
+            {
+                LogSource.LogError($"{patch.GetType().Name} could not be enabled: {e}");
+            }
         }
     }
 }
