@@ -1,4 +1,4 @@
-# MoreCheckmarks v4.0.0 for SPT 5.0
+# MoreCheckmarks v4.1.0 for SPT 5.0
 
 Checkmarks and tooltips on the items you need for quests, the hideout, your wishlist, crafts and barters.
 
@@ -70,6 +70,31 @@ The details key works on any item, with or without a checkmark: hold it while th
 
 ---
 
+## Item page
+
+Everything about one item on a page of its own. Put the mouse on an item and press **J**, or right-click it and choose **Details**. It works in the stash, in containers, on you, at traders and in a raid.
+
+![The page of an item](Client/hub/example5.png)
+
+The top says whether to keep the item, how many you have, and how far that gets you. Below are four tabs:
+
+- **Needed for:** every quest and hideout level, now and later, with what stands in its way. "Show the quests before it" opens the chain of quests that leads there.
+- **Crafts** and **Barters:** what goes in and what comes out, with how much of it you have. What you cannot use yet is dimmed and says why. Long lists have filters.
+- **How to get it:** traders who sell it, crafts, barters and quest rewards. Flea market prices and places in raids are not listed.
+
+![Crafts on the page of an item](Client/hub/example6.png)
+
+![The quests before a quest](Client/hub/example7.png)
+
+Click any item to open its page. The names at the top lead back, and so do Backspace and the back button of the mouse. Esc or J closes the page.
+
+- The page always shows later needs, and all uses, whatever the settings for checkmarks and tooltips are.
+- "Needs 3 more quests for Mechanic": many quests open after enough other quests of the same trader, no matter which.
+- An item you have not examined yet has no page.
+- Barters for dogtags show how many are needed, not how many of yours have the level for it.
+
+---
+
 ## Settings (F12)
 
 Changes apply at once, also to checkmarks already on screen.
@@ -80,6 +105,7 @@ Changes apply at once, also to checkmarks already on screen.
 | Checkmarks show | When you need it / Why, then when | Colour by now or later, or by quest or hideout |
 | Tooltip | Clean / Detailed | "Detailed" shows the detailed tooltip on a checkmark without the key |
 | Details key | Left Alt | Hold it to see the detailed tooltip of an item |
+| Item page key | J | Opens the page of the item under the mouse, and closes it |
 | **2. What counts** | | |
 | Look ahead | Now and later / Now only | "Now only" leaves out later quests and hideout levels, crafts above the level of your hideout area and barters above your loyalty level |
 | Found in raid | Follow each need / Ignore | "Follow each need" counts only found-in-raid items where a need asks for them. "Ignore" counts every copy |
@@ -151,7 +177,7 @@ Needs **SPT 5.0.x**. The mod has two halves, a plugin and a server mod. Install 
    - `SPT_Runtime/user/mods/MoreCheckmarksBackend/MoreCheckmarksBackend.deps.json`
    - `SPT_Runtime/user/mods/MoreCheckmarksBackend/quest-id-reference.txt`
 
-If the server half is missing, accepted quests and the hideout still work, but later quests, crafts and barters are missing, and the mod logs one error.
+If the server half is missing, accepted quests and the hideout still work, but later quests, crafts and barters are missing, also on the item page, and the mod logs an error.
 
 ---
 
@@ -169,6 +195,11 @@ Original mod by **TommySoucy**. SPT 4.0 port and new features by TommySoucy & Be
 ---
 
 ## Changelog
+
+### v4.1.0
+
+- New: the item page. Press J on an item, or choose "Details" in its menu, to see everything it is needed for, its crafts and barters, and how to get it.
+- A quest that opens only when another quest fails no longer counts that quest as a step on the way.
 
 ### v4.0.0
 
