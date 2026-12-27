@@ -50,7 +50,7 @@ namespace MoreCheckmarks.Game
         /// </summary>
         private static float WidthOf(Sprite gameIcon) => 100f * gameIcon.rect.width / gameIcon.pixelsPerUnit;
 
-        private static Sprite SpriteOf(bool solid, float width)
+        internal static Sprite SpriteOf(bool solid, float width)
         {
             if (Sprites.TryGetValue((solid, width), out var sprite) && sprite) return sprite;
 

@@ -25,8 +25,10 @@ namespace MoreCheckmarks
 
             Tracker.Install();
             ScreenUpdater.Install();
+            ItemPage.Install();
             AddComponent<Tracker>();
             AddComponent<ScreenUpdater>();
+            AddComponent<ItemPage>();
             Enable(new RaidStartPatch());
             Enable(new InventoryOpenPatch());
             Enable(new ItemHoverPatch());
@@ -37,6 +39,7 @@ namespace MoreCheckmarks
             Enable(new TraderItemTooltipPatch());
             Enable(new OwnItemTooltipPatch());
             Enable(new LootNamePatch());
+            Enable(new ItemMenuPatch());
 
             LogSource.LogInfo($"{Name} {PluginInfo.Version} loaded");
         }

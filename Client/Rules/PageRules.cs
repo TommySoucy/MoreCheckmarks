@@ -64,7 +64,8 @@ namespace MoreCheckmarks.Rules
         {
             if (totals.NowMissing > 0) return (string.Format(Texts.KeepThem, totals.NowMissing), MarkColor.Now);
             if (weaponAsked) return (Texts.WeaponAsked, MarkColor.Now);
-            if (totals.AllMissing > 0) return (string.Format(Texts.EnoughForNow, totals.AllMissing), MarkColor.Later);
+            if (totals.AllMissing > 0)
+                return (string.Format(totals.Now > 0 ? Texts.EnoughForNow : Texts.OnlyLater, totals.AllMissing), MarkColor.Later);
 
             // The accepted items count together, as for the checkmark.
             var open = uses.Flexible.Where(need => !MarkRules.IsCovered(need, itemId, owned, world.OwnedOf, s)).ToList();
@@ -366,7 +367,7 @@ namespace MoreCheckmarks.Rules
                 Title = TooltipText.Safe(world.ItemName(offer.Product) ?? offer.Product),
                 Parts = Parts(offer.Price, world),
                 Product = Item(offer.Product, null, false, world),
-                Foot = string.Format(Texts.TraderLevel, trader, offer.Level) + LockText(offer, world),
+                Foot = string.Format(Texts.TraderLevel, trader, offer.Level) + OfferText(offer, world),
                 Open = IsOpen(offer, world),
                 Group = trader,
                 Level = offer.Level
@@ -379,6 +380,15 @@ namespace MoreCheckmarks.Rules
         private static bool IsOpen(DetailsOffer offer, PageWorld world) =>
             world.Traders.TryGetValue(offer.TraderId, out var trader) && trader.Sells(offer.Level) &&
             !IsLocked(offer, world);
+
+        /// <summary>Why an offer is not open to the player.</summary>
+        private static string OfferText(DetailsOffer offer, PageWorld world)
+        {
+            var known = world.Traders.TryGetValue(offer.TraderId, out var trader) && trader.Unlocked && !trader.Disabled;
+            return (!known ? ", " + Texts.TraderLocked :
+                trader.LoyaltyLevel < offer.Level ? ", " + string.Format(Texts.YouHaveLevel, trader.LoyaltyLevel) : "") +
+                LockText(offer, world);
+        }
 
         /// <summary>The server answered some time ago, and the quest may be done since.</summary>
         private static bool IsLocked(DetailsLocked what, PageWorld world)
@@ -462,7 +472,7 @@ namespace MoreCheckmarks.Rules
                     Picture = PictureKind.Trader,
                     PictureId = offer.TraderId,
                     Title = TraderOf(offer, world),
-                    Small = "LL" + offer.Level + LockText(offer, world),
+                    Small = "LL" + offer.Level + OfferText(offer, world),
                     Right = string.Join(" + ", offer.Price.Select(item =>
                         item.Amount.ToString("N0", CultureInfo.InvariantCulture) + " " + Symbol(item.Id))),
                     Dim = !IsOpen(offer, world)

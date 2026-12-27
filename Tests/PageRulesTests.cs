@@ -149,7 +149,7 @@ namespace MoreCheckmarks.Tests
             setup.Settings.Quests = UseMode.Off;
             setup.Settings.LookAhead = LookAhead.NowOnly;
 
-            Assert.Equal("Enough for now, 10 more needed later", setup.Page().Verdict);
+            Assert.Equal("Not needed now, 10 more needed later", setup.Page().Verdict);
             Assert.Equal(1, setup.Page().Tabs[0].Count);
         }
 
@@ -197,6 +197,10 @@ namespace MoreCheckmarks.Tests
             setup.Traders["Fence"] = new TraderState(1, true, false, .5);
             setup.Traders["Mechanic"] = new TraderState(3, true, false);
             Assert.Equal("Prapor · waits on the story", setup.Page().Tabs[0].Left.Single().Lines.Single().Small);
+
+            setup.Traders["Prapor"] = new TraderState(1, false, false);
+            Assert.Equal("Prapor · waits on the story, needs Prapor unlocked",
+                setup.Page().Tabs[0].Left.Single().Lines.Single().Small);
         }
 
         [Theory]
@@ -343,7 +347,8 @@ namespace MoreCheckmarks.Tests
             Assert.Equal(3, tab.Count);
             Assert.Equal("Ref LL1", tab.Left[0].Cards.Single().Foot);
             Assert.Equal("1500\u20BD", tab.Left[0].Cards.Single().Parts[1].Label);
-            Assert.Equal(new[] { "c", "b" }, tab.Left[1].Cards.Select(c => c.Title));
+            Assert.Equal(new[] { ("c", "Jaeger LL1, trader not unlocked yet"), ("b", "Ref LL2, you have LL1") },
+                tab.Left[1].Cards.Select(c => (c.Title, c.Foot)));
         }
 
         [Fact]

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using Comfort.Common;
 using EFT;
+using EFT.HandBook;
 using EFT.InventoryLogic;
+using EFT.UI;
 
 namespace MoreCheckmarks.Game
 {
@@ -15,6 +17,8 @@ namespace MoreCheckmarks.Game
         private static readonly Dictionary<string, bool> Usable = new Dictionary<string, bool>(StringComparer.Ordinal);
         private static readonly Dictionary<string, string> Names = new Dictionary<string, string>(StringComparer.Ordinal);
 
+        private static readonly Dictionary<string, string> Types = new Dictionary<string, string>(StringComparer.Ordinal);
+
         /// <summary>By the address of the template. Templates live as long as the game's item database.</summary>
         private static readonly Dictionary<IntPtr, string> Ids = new Dictionary<IntPtr, string>();
 
@@ -22,6 +26,7 @@ namespace MoreCheckmarks.Game
         {
             Usable.Clear();
             Names.Clear();
+            Types.Clear();
             Ids.Clear();
         }
 
@@ -59,6 +64,30 @@ namespace MoreCheckmarks.Game
         public static string QuestName(string questId) => Localized(questId + " name");
 
         public static string TraderName(string traderId) => Localized(traderId + " Nickname");
+
+        /// <summary>The name of the main group of an item in the handbook, such as "Gear". Null when it is in none.</summary>
+        public static string TypeName(string itemId)
+        {
+            if (Types.TryGetValue(itemId, out var type)) return type;
+
+            try
+            {
+                var nodes = ItemUiContext.Instance.Handbook?.AllNodes;
+                if (nodes == null) return null; // it may still be loaded later
+
+                HandbookNode group = null;
+                for (var id = itemId; !string.IsNullOrEmpty(id) && nodes.TryGetValue(id, out var node); id = node.Data.ParentId)
+                    group = node;
+                type = group == null || group.Data.Id == itemId ? null : Localized(group.Data.Id) ?? group.Data.Name;
+            }
+            catch (Exception e)
+            {
+                Tracker.LogOnce("Could not look into the handbook", e);
+            }
+
+            Types[itemId] = type;
+            return type;
+        }
 
         /// <summary>Null when the game has no text for the key. It answers with the key itself then.</summary>
         public static string Localized(string key)

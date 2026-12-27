@@ -98,6 +98,10 @@ namespace MoreCheckmarks.Rules
                 {
                     if (gate != null && !IsMet(gate, world)) AddOnce(reasons, TextOf(gate, world));
                 }
+
+                // The game's data does not name this one.
+                if (details.TraderId != null && world.Traders.TryGetValue(details.TraderId, out var trader) && !trader.Unlocked)
+                    AddOnce(reasons, TextOf(new Gate { Kind = Gate.Unlock, Target = details.TraderId }, world));
             }
             else if (quest.OtherGate)
             {
@@ -141,7 +145,7 @@ namespace MoreCheckmarks.Rules
                     return string.Format(Texts.NeedsNumber, TooltipText.Safe(
                         int.TryParse(gate.Target, out var area) ? world.AreaName(area) ?? Texts.Hideout : Texts.Hideout), number);
                 case Gate.Skill:
-                    return string.Format(Texts.NeedsNumber,
+                    return string.Format(Texts.NeedsSkill,
                         TooltipText.Safe(world.SkillName(gate.Target) ?? gate.Target), number);
                 case Gate.Story: return Texts.WaitsOnStory;
                 default: return Texts.NotOpenYet;

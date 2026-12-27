@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Comfort.Common;
 using EFT.Hideout;
 using MoreCheckmarks.Rules;
@@ -51,39 +52,59 @@ namespace MoreCheckmarks.Game
                 var level = new HideoutLevelInput
                 {
                     AreaId = template.Id,
+                    Area = (int)template.Type,
                     Label = label,
                     Level = stage.Key,
                     CurrentLevel = current,
                     Upgrading = beingBuilt,
                     Items = new List<ItemAmount>(),
-                    // Some areas as a whole wait for another one, on top of what a level asks for.
-                    OtherRequirementsMet = Read(template.Requirements?.Data, null)
+                    Gates = new List<Gate>()
                 };
-                level.OtherRequirementsMet &= Read(stage.Value.Requirements.Data, level.Items);
+                // Some areas as a whole wait for another one, on top of what a level asks for.
+                Read(template.Requirements?.Data, null, level.Gates);
+                Read(stage.Value.Requirements.Data, level.Items, level.Gates);
+                level.OtherRequirementsMet = level.Gates.Count == 0;
                 levels.Add(level);
             }
         }
 
-        /// <summary>Collects the items. Returns whether everything else is fulfilled.</summary>
-        private static bool Read(Il2CppSystem.Collections.Generic.List<Requirement> requirements,
-            List<ItemAmount> items)
+        /// <summary>Collects the items, and everything else that is not fulfilled.</summary>
+        private static void Read(Il2CppSystem.Collections.Generic.List<Requirement> requirements,
+            List<ItemAmount> items, List<Gate> gates)
         {
-            var othersMet = true;
             for (var i = 0; requirements != null && i < requirements.Count; i++)
             {
                 var requirement = requirements[i];
                 var item = requirement.TryCast<ItemRequirement>();
                 if (item == null)
                 {
-                    othersMet &= requirement.Fulfilled;
+                    if (!requirement.Fulfilled) gates.Add(GateOf(requirement));
                 }
                 else if (items != null && item.TemplateId is string id && GameItems.IsUsable(id))
                 {
                     items.Add(new ItemAmount { ItemId = id, Amount = item.IntCount, Fir = item.IsSpawnedInSession });
                 }
             }
+        }
 
-            return othersMet;
+        private static Gate GateOf(Requirement requirement)
+        {
+            if (requirement.TryCast<AreaRequirement>() is AreaRequirement area)
+            {
+                return new Gate
+                {
+                    Kind = Gate.Area, Target = ((int)area.AreaType).ToString(CultureInfo.InvariantCulture),
+                    Value = area.RequiredLevel
+                };
+            }
+
+            if (requirement.TryCast<TraderLoyaltyRequirement>() is TraderLoyaltyRequirement loyalty)
+                return new Gate { Kind = Gate.Loyalty, Target = loyalty.TraderId, Value = loyalty.LoyaltyLevel };
+            if (requirement.TryCast<TraderUnlockRequirement>() is TraderUnlockRequirement unlock)
+                return new Gate { Kind = Gate.Unlock, Target = unlock.TraderId };
+            if (requirement.TryCast<SkillRequirement>() is SkillRequirement skill)
+                return new Gate { Kind = Gate.Skill, Target = skill.SkillName, Value = skill.SkillLevel };
+            return new Gate { Kind = Gate.Other };
         }
     }
 }
