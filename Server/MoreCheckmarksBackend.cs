@@ -60,6 +60,7 @@ public class MoreCheckmarksServer(
     // are injected directly instead.
     QuestConfig questConfig,
     TradersTable tradersTable,
+    LocaleTable localeTable,
     HideoutTable hideoutTable,
     FenceService fenceService
     ) : IOnLoad
@@ -245,13 +246,14 @@ public class MoreCheckmarksServer(
         try
         {
             var traderNames = BuildTraderNameMap();
-            var lines = new List<string>
+            var header = new[]
             {
                 "# MoreCheckmarks quest reference - auto-generated on server start.",
                 "# Format: Quest Name [Trader] = questId",
                 "# Paste a questId into excludedQuestIds in config.json to hide it.",
                 ""
             };
+            var lines = new List<string>();
 
             foreach (var quest in questHelper.GetQuestsFromDb())
             {
@@ -264,12 +266,12 @@ public class MoreCheckmarksServer(
                     continue;
                 }
                 var trader = traderNames.TryGetValue(quest.TraderId, out var tn) ? tn : quest.TraderId.ToString();
-                // Trimmed: some names end in a line break, which would split the entry over two lines.
-                lines.Add($"{name.Trim()} [{trader}] = {quest.Id}");
+                // Some names hold a line break, which would split the entry over two lines.
+                lines.Add($"{name.ReplaceLineEndings(" ").Trim()} [{trader}] = {quest.Id}");
             }
 
             lines.Sort(StringComparer.OrdinalIgnoreCase);
-            File.WriteAllLines(Path.Combine(modFolder, "quest-id-reference.txt"), lines);
+            File.WriteAllLines(Path.Combine(modFolder, "quest-id-reference.txt"), header.Concat(lines));
         }
         catch (Exception ex)
         {
@@ -285,9 +287,14 @@ public class MoreCheckmarksServer(
             var traders = tradersTable;
             if (traders != null)
             {
+                // Some base nicknames are internal keys (trader_btr); the locale has the readable name.
+                var locale = localeTable.Global.TryGetValue("en", out var english) ? english.Value : null;
                 foreach (var kvp in traders)
                 {
-                    var nickname = kvp.Value?.Base?.Nickname;
+                    var nickname = locale != null && locale.TryGetValue($"{kvp.Key} Nickname", out var readable)
+                                   && !string.IsNullOrWhiteSpace(readable)
+                        ? readable
+                        : kvp.Value?.Base?.Nickname;
                     if (!string.IsNullOrEmpty(nickname))
                     {
                         map[kvp.Key] = nickname!;
