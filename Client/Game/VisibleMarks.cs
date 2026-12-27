@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+using EFT.InventoryLogic;
+using EFT.Quests;
+using EFT.UI.DragAndDrop;
+using MoreCheckmarks.Rules;
+using UnityEngine;
+
+namespace MoreCheckmarks.Game
+{
+    /// <summary>
+    /// The checkmarks on screen. The game draws an item again only when that item changes, so the others are
+    /// drawn again here when what is needed or owned changes.
+    /// </summary>
+    internal static class VisibleMarks
+    {
+        private sealed class Entry
+        {
+            public QuestItemViewPanel Panel;
+            public Item Item;
+            public QuestController Quests;
+
+            /// <summary>The colour of the game's own checkmark, to give the panel back as it was.</summary>
+            public Color GameColor;
+
+            /// <summary>What is drawn. Null while the game's own checkmark is left alone.</summary>
+            public Mark? Mark;
+
+            public Color Color;
+            public bool GameSaysNeeded;
+        }
+
+        private static readonly Dictionary<IntPtr, Entry> Entries = new Dictionary<IntPtr, Entry>();
+        private static readonly List<IntPtr> Dead = new List<IntPtr>();
+
+        public static bool Any => Entries.Count > 0;
+
+        /// <summary>The game has just drawn its own checkmark, or none.</summary>
+        public static void Shown(QuestItemViewPanel panel, QuestController quests, Item item)
+        {
+            Tracker.EnsureFresh();
+
+            var key = panel.Pointer;
+            if (!Entries.TryGetValue(key, out var entry) || !entry.Panel)
+            {
+                entry = new Entry { Panel = panel, GameColor = panel._questIconImage.color };
+                Entries[key] = entry;
+            }
+
+            entry.Item = item;
+            entry.Quests = quests;
+            Draw(entry, true);
+
+            // The item window has the words "Quest item" beside the checkmark. The game takes them away only where
+            // it draws a checkmark itself.
+            if (!item.QuestItem && panel._questItemLabel) panel._questItemLabel.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// The game puts the item away. Not when the panel is only disabled: that also happens when the player
+        /// looks at another tab, and coming back does not draw it again.
+        /// </summary>
+        public static void Removed(QuestItemViewPanel panel)
+        {
+            if (panel && Entries.Remove(panel.Pointer, out var entry))
+                panel._questIconImage.color = entry.GameColor;
+        }
+
+        /// <summary>Draws the checkmarks that changed.</summary>
+        public static void Refresh()
+        {
+            foreach (var pair in Entries)
+            {
+                try
+                {
+                    if (pair.Value.Panel)
+                        Draw(pair.Value, false);
+                    else
+                        Dead.Add(pair.Key);
+                }
+                catch (Exception e)
+                {
+                    Tracker.LogOnce("Could not draw a checkmark again", e);
+                }
+            }
+
+            foreach (var key in Dead) Entries.Remove(key);
+            Dead.Clear();
+        }
+
+        /// <summary>Finds the item of a checkmark. False when the mod has not drawn it.</summary>
+        public static bool TryGet(QuestItemViewPanel panel, out Item item, out bool gameSaysNeeded)
+        {
+            Entries.TryGetValue(panel.Pointer, out var entry);
+            item = entry?.Item;
+            gameSaysNeeded = entry?.GameSaysNeeded ?? false;
+            return entry?.Mark != null;
+        }
+
+        private static void Draw(Entry entry, bool justShown)
+        {
+            if (!IsExamined(entry))
+            {
+                // Its uses would tell what it is.
+                if (entry.Mark != null) entry.Panel._questIconImage.color = entry.GameColor;
+                entry.Mark = null;
+                return;
+            }
+
+            entry.GameSaysNeeded = GameSaysNeeded(entry, justShown);
+            var mark = MarkPainter.For(entry.Item, entry.GameSaysNeeded);
+            var color = Settings.ColorOf(mark.Color);
+            if (!justShown && mark == entry.Mark && color == entry.Color) return;
+
+            MarkPainter.Apply(entry.Panel, mark);
+            entry.Mark = mark;
+            entry.Color = color;
+        }
+
+        private static bool IsExamined(Entry entry) =>
+            entry.Quests?.PlayerInventoryController?.Examined(entry.Item) ?? true;
+
+        /// <summary>
+        /// Special quest items, and weapons that fit an accepted quest. The needs know nothing of these, so the
+        /// game decides. It goes through the accepted quests for that, so it is asked for no other item.
+        /// </summary>
+        private static bool GameSaysNeeded(Entry entry, bool justShown)
+        {
+            var panel = entry.Panel;
+            if (justShown && panel._tooltipQuest == null) return false; // it looked for one a moment ago
+            if (!entry.Item.QuestItem && entry.Item.TryCast<Weapon>() == null) return false;
+
+            if (!justShown)
+            {
+                // The answer also sets these, but does not take them away.
+                panel._tooltipDescription = null;
+                panel._tooltipQuest = null;
+                panel._tooltipText = null;
+            }
+
+            return panel.PanelType(entry.Quests, entry.Item) == QuestItemViewPanel.EPanelViewType.Quest;
+        }
+    }
+}

@@ -56,6 +56,11 @@
     <Compile Include="$(IntermediateOutputPath)PluginInfo.g.cs" />
   </ItemGroup>
 
+  <!-- Drawn by tools/make-marks.py -->
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\mark-solid.png;Assets\mark-outline.png" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- Reference assemblies - Private=false prevents copying to output -->
   <ItemGroup>
     <Reference Include="$(Interop)\*.dll" Exclude="$(Interop)\__*.dll" Private="false" />

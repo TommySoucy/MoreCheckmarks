@@ -23,10 +23,18 @@ namespace MoreCheckmarks
             Settings.Bind(Config);
 
             Tracker.Install();
+            ScreenUpdater.Install();
             AddComponent<Tracker>();
+            AddComponent<ScreenUpdater>();
             Enable(new RaidStartPatch());
             Enable(new InventoryOpenPatch());
             Enable(new ItemHoverPatch());
+            Enable(new MarkShowPatch());
+            Enable(new ItemViewKillPatch());
+            Enable(new MarkTooltipPatch());
+            Enable(new ItemTooltipPatch());
+            Enable(new TraderItemTooltipPatch());
+            Enable(new OwnItemTooltipPatch());
 
             LogSource.LogInfo($"{Name} {PluginInfo.Version} loaded");
         }

@@ -584,5 +584,68 @@ namespace MoreCheckmarks.Tests
                 Texts.OnYou = onYou;
             }
         }
+
+        // ---- What the two tooltips of the game say
+
+        private static string OnMark(string gameText, bool gameSaysNeeded, bool keyHeld, ItemUses uses,
+            RuleSettings s = null) =>
+            Plain(TooltipText.ForMark(gameText, gameSaysNeeded, uses, default, false, keyHeld,
+                s ?? new RuleSettings()));
+
+        private static string OnItem(string gameText, bool keyHeld, ItemUses uses, RuleSettings s = null) =>
+            Plain(TooltipText.ForItem(gameText, uses, default, false, keyHeld, s ?? new RuleSettings()));
+
+        [Fact]
+        public void TheCheckmarkTooltipIsCleanAndDetailedWithTheKey()
+        {
+            var uses = Uses(Quest("Quest one", 2));
+
+            Assert.Equal("STASH 0\nNow 2   Quest one", OnMark("Item found in raid", false, false, uses));
+            Assert.Equal("STASH 0\nNow 2\n  Quest one: 2", OnMark("Item found in raid", false, true, uses));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TheCheckmarkTooltipIsAlwaysDetailedWhenSet(bool keyHeld)
+        {
+            var settings = new RuleSettings { Tooltip = TooltipMode.Detailed };
+
+            Assert.Equal("STASH 0\nNow 2\n  Quest one: 2",
+                OnMark(null, false, keyHeld, Uses(Quest("Quest one", 2)), settings));
+        }
+
+        [Theory]
+        [InlineData("Item found in raid", false)]
+        [InlineData("Item found in raid", true)]
+        [InlineData(null, false)]
+        [InlineData(null, true)]
+        public void TheCheckmarkTooltipOfAnItemWithoutUsesIsTheGamesOwn(string gameText, bool keyHeld)
+        {
+            Assert.Equal(gameText, OnMark(gameText, false, keyHeld, ItemUses.None));
+        }
+
+        [Fact]
+        public void WhatTheGameNeedsAnItemForIsNotLost()
+        {
+            var barter = new ItemUses { Barters = new List<BarterUse> { Barter("Prapor", 1) } };
+
+            Assert.Equal("Fits Gunsmith\nSTASH 0\nAlso: 1 barter", OnMark("Fits Gunsmith", true, false, barter));
+            Assert.Equal("Fits Gunsmith\nSTASH 0\nBarters: Prapor LL1", OnMark("Fits Gunsmith", true, true, barter));
+            Assert.Equal("STASH 0\nAlso: 1 barter", OnMark(null, true, false, barter));
+        }
+
+        [Theory]
+        [InlineData(TooltipMode.Clean)]
+        [InlineData(TooltipMode.Detailed)]
+        public void TheItemTooltipGetsTheUsesOnlyWithTheKey(TooltipMode mode)
+        {
+            var uses = Uses(Quest("Quest one", 2));
+            var settings = new RuleSettings { Tooltip = mode };
+
+            Assert.Equal("Bolts", OnItem("Bolts", false, uses, settings));
+            Assert.Equal("Bolts\nSTASH 0\nNow 2\n  Quest one: 2", OnItem("Bolts", true, uses, settings));
+            Assert.Equal("Bolts", OnItem("Bolts", true, ItemUses.None, settings));
+        }
     }
 }

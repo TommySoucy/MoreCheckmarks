@@ -24,6 +24,24 @@ namespace MoreCheckmarks.Rules
         public static string Detailed(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s) =>
             Write(uses, owned, wishlisted, s, true);
 
+        /// <summary>What the tooltip of a checkmark says: the game's own text when there is nothing to list.</summary>
+        /// <param name="gameSaysNeeded">The game's own text names what it needs the item for, so it is kept.</param>
+        public static string ForMark(string gameText, bool gameSaysNeeded, ItemUses uses, Owned owned,
+            bool wishlisted, bool keyHeld, RuleSettings s)
+        {
+            var text = Write(uses, owned, wishlisted, s, keyHeld || s.Tooltip == TooltipMode.Detailed);
+            if (text == null) return gameText;
+            return gameSaysNeeded && !string.IsNullOrEmpty(gameText) ? gameText + "\n" + text : text;
+        }
+
+        /// <summary>What the tooltip of an item says: the game's own text, and every use while the key is held.</summary>
+        public static string ForItem(string gameText, ItemUses uses, Owned owned, bool wishlisted, bool keyHeld,
+            RuleSettings s)
+        {
+            var text = keyHeld ? Write(uses, owned, wishlisted, s, true) : null;
+            return text == null ? gameText : gameText + "\n" + text;
+        }
+
         private static string Write(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s, bool detailed)
         {
             // Only the detailed text tells needs for found in raid apart from the others of the same source.
