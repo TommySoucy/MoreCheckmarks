@@ -12,6 +12,8 @@ namespace MoreCheckmarks.Game
     /// </summary>
     internal static class OpenTooltip
     {
+        private static readonly OpenText Said = new OpenText();
+
         private static Tooltip _tip;
         private static TMP_Text _label;
         private static Item _item;
@@ -20,27 +22,32 @@ namespace MoreCheckmarks.Game
         private static QuestItemViewPanel _mark;
 
         private static bool _gameSaysNeeded;
-        private static string _gameText;
-        private static string _shownText;
         private static bool _keyHeld;
 
         /// <summary>The game has opened the tooltip of an item.</summary>
         public static void OfItem(Tooltip tip, TMP_Text label, Item item)
         {
-            var text = label.text;
-            if (string.IsNullOrEmpty(text)) return;
+            if (IsOnMarkOf(item))
+            {
+                // A fast mouse reaches the item and its checkmark in the same frame. The game takes the checkmark
+                // first then, so the name of the item would replace what it says.
+                if (tip.Pointer != _tip.Pointer) tip.Close(); // trader screens have another one for the name
+                ((SimpleTooltip)_tip).Show(Said.Shown);
+                return;
+            }
 
-            // One kind of item view opens its tooltip through another kind, and both end up here.
-            if (IsOpen() && _shownText != _gameText && _shownText == text && _label.Pointer == label.Pointer) return;
+            var sameTooltip = IsOpen() && _label.Pointer == label.Pointer;
+            if (!Said.ItemOpened(label.text, sameTooltip)) return;
 
-            Remember(tip, label, item, null, text);
+            Remember(tip, label, item, null);
             Refresh();
         }
 
         /// <summary>The mouse is on a checkmark. The game has opened a tooltip only if it has a text of its own.</summary>
         public static void OfMark(QuestItemViewPanel mark, SimpleTooltip tip, Item item, bool gameSaysNeeded)
         {
-            Remember(tip, tip._label, item, mark, mark._tooltipShown ? mark._tooltipText : null);
+            Said.MarkHovered(mark._tooltipShown ? mark._tooltipText : null);
+            Remember(tip, tip._label, item, mark);
             _gameSaysNeeded = gameSaysNeeded;
             if (mark._tooltipShown)
             {
@@ -49,14 +56,15 @@ namespace MoreCheckmarks.Game
             }
 
             _keyHeld = Settings.DetailsKeyHeld();
-            _shownText = Text();
-            if (_shownText == null)
+            var text = Text();
+            if (text == null)
             {
                 Forget();
                 return;
             }
 
-            tip.Show(_shownText);
+            tip.Show(text);
+            Said.Opened(text);
             mark._tooltipShown = true; // the game closes it then
         }
 
@@ -83,57 +91,58 @@ namespace MoreCheckmarks.Game
             }
 
             _keyHeld = Settings.DetailsKeyHeld();
-            var text = Text();
-            if (text == _shownText) return;
-
-            // The game has one tooltip for nearly everything. This one may be about something else by now.
-            if (_label.text != _shownText)
+            switch (Said.Next(Text(), _label.text))
             {
-                Forget();
-                return;
+                case TooltipStep.Write:
+                    _label.text = Said.Shown;
+                    _tip.RefreshPosition();
+                    break;
+                case TooltipStep.Close:
+                    _tip.Close();
+                    if (_mark) _mark._tooltipShown = false;
+                    Forget();
+                    break;
+                case TooltipStep.Forget:
+                    Forget();
+                    break;
             }
-
-            if (text == null)
-            {
-                _tip.Close();
-                if (_mark) _mark._tooltipShown = false;
-                Forget();
-                return;
-            }
-
-            _label.text = text;
-            _shownText = text;
-            _tip.RefreshPosition();
         }
 
         private static string Text()
         {
             Tracker.EnsureFresh();
             var id = GameItems.IdOf(_item);
-            if (id == null) return _gameText;
+            if (id == null || (_mark is not null && _item.QuestItem)) return Said.GameText;
 
             Texts.Stash = GameItems.Localized("STASH") ?? Texts.Stash;
             var uses = Tracker.Index.For(id);
             var owned = Tracker.OwnedOf(id);
             var wishlisted = Wishlist.Has(id, _item);
             return _mark is null
-                ? TooltipText.ForItem(_gameText, uses, owned, wishlisted, _keyHeld, Settings.Rules)
-                : TooltipText.ForMark(_gameText, _gameSaysNeeded, uses, owned, wishlisted, _keyHeld, Settings.Rules);
+                ? TooltipText.ForItem(Said.GameText, uses, owned, wishlisted, _keyHeld, Settings.Rules)
+                : TooltipText.ForMark(Said.GameText, _gameSaysNeeded, uses, owned, wishlisted, _keyHeld,
+                    Settings.Rules);
         }
 
         private static bool IsOpen() => _tip && _tip.Displayed;
 
-        private static void Remember(Tooltip tip, TMP_Text label, Item item, QuestItemViewPanel mark, string gameText)
+        /// <summary>The game notes at the checkmark that its tooltip is shown, until the mouse leaves it.</summary>
+        private static bool IsOnMarkOf(Item item) =>
+            _mark is not null && _mark && _mark._tooltipShown && _item.Pointer == item.Pointer;
+
+        private static void Remember(Tooltip tip, TMP_Text label, Item item, QuestItemViewPanel mark)
         {
             _tip = tip;
             _label = label;
             _item = item;
             _mark = mark;
             _gameSaysNeeded = false;
-            _gameText = gameText;
-            _shownText = gameText;
         }
 
-        private static void Forget() => Remember(null, null, null, null, null);
+        private static void Forget()
+        {
+            Said.Forget();
+            Remember(null, null, null, null);
+        }
     }
 }

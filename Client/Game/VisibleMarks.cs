@@ -27,11 +27,16 @@ namespace MoreCheckmarks.Game
             public Mark? Mark;
 
             public Color Color;
-            public bool GameSaysNeeded;
+
+            /// <summary>Null when the game has to be asked again.</summary>
+            public bool? GameSaysNeeded;
         }
 
         private static readonly Dictionary<IntPtr, Entry> Entries = new Dictionary<IntPtr, Entry>();
         private static readonly List<IntPtr> Dead = new List<IntPtr>();
+
+        /// <summary>The needs at the last redraw. They are a new object each time they are built.</summary>
+        private static NeedsIndex _needs;
 
         public static bool Any => Entries.Count > 0;
 
@@ -49,11 +54,18 @@ namespace MoreCheckmarks.Game
 
             entry.Item = item;
             entry.Quests = quests;
+            entry.GameSaysNeeded = null;
             Draw(entry, true);
 
-            // The item window has the words "Quest item" beside the checkmark. The game takes them away only where
-            // it draws a checkmark itself.
-            if (!item.QuestItem && panel._questItemLabel) panel._questItemLabel.gameObject.SetActive(false);
+            if (!panel._questItemLabel) return;
+
+            // Only the item window has these words, "Quest item", beside the checkmark. The game takes them away
+            // only where it draws a checkmark itself.
+            if (!item.QuestItem) panel._questItemLabel.gameObject.SetActive(false);
+
+            // Closing the window destroys the panel, and the next redraw drops it. Without a redraw for each
+            // window they would pile up.
+            ScreenUpdater.RedrawSoon();
         }
 
         /// <summary>
@@ -69,14 +81,23 @@ namespace MoreCheckmarks.Game
         /// <summary>Draws the checkmarks that changed.</summary>
         public static void Refresh()
         {
+            // They are built again when a quest changes. Until then the game's answers stay the same.
+            var askAgain = !ReferenceEquals(_needs, Tracker.Index);
+            _needs = Tracker.Index;
+
             foreach (var pair in Entries)
             {
                 try
                 {
-                    if (pair.Value.Panel)
-                        Draw(pair.Value, false);
-                    else
+                    var entry = pair.Value;
+                    if (!entry.Panel)
+                    {
                         Dead.Add(pair.Key);
+                        continue;
+                    }
+
+                    if (askAgain) entry.GameSaysNeeded = null;
+                    Draw(entry, false);
                 }
                 catch (Exception e)
                 {
@@ -107,8 +128,8 @@ namespace MoreCheckmarks.Game
                 return;
             }
 
-            entry.GameSaysNeeded = GameSaysNeeded(entry, justShown);
-            var mark = MarkPainter.For(entry.Item, entry.GameSaysNeeded);
+            var gameSaysNeeded = entry.GameSaysNeeded ??= GameSaysNeeded(entry, justShown);
+            var mark = MarkPainter.For(entry.Item, gameSaysNeeded);
             var color = Settings.ColorOf(mark.Color);
             if (!justShown && mark == entry.Mark && color == entry.Color) return;
 
@@ -118,11 +139,12 @@ namespace MoreCheckmarks.Game
         }
 
         private static bool IsExamined(Entry entry) =>
-            entry.Quests?.PlayerInventoryController?.Examined(entry.Item) ?? true;
+            entry.Quests?.PlayerInventoryController?.Examined(entry.Item) ?? false;
 
         /// <summary>
         /// Special quest items, and weapons that fit an accepted quest. The needs know nothing of these, so the
-        /// game decides. It goes through the accepted quests for that, so it is asked for no other item.
+        /// game decides. It goes through the accepted quests for that, so it is asked for no other item and
+        /// its answer is kept.
         /// </summary>
         private static bool GameSaysNeeded(Entry entry, bool justShown)
         {

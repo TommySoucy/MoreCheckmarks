@@ -18,8 +18,10 @@ namespace MoreCheckmarks.Game
 
         public static void Install()
         {
-            Tracker.Updated += () => _due = true;
+            Tracker.Updated += RedrawSoon;
         }
+
+        public static void RedrawSoon() => _due = true;
 
         public void LateUpdate()
         {

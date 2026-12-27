@@ -22,8 +22,7 @@ namespace MoreCheckmarks.Patches
             try
             {
                 var tip = __instance._tooltip;
-                if (!tip || !VisibleMarks.TryGet(__instance, out var item, out var gameSaysNeeded) ||
-                    item.QuestItem) return;
+                if (!tip || !VisibleMarks.TryGet(__instance, out var item, out var gameSaysNeeded)) return;
 
                 OpenTooltip.OfMark(__instance, tip, item, gameSaysNeeded);
             }
