@@ -115,6 +115,28 @@ namespace MoreCheckmarks.Tests
             Assert.Equal(Outline(MarkColor.Barter), Resolve(uses, settings));
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void NeedsBeatCraftsAndBarters(bool barter)
+        {
+            var settings = barter
+                ? new RuleSettings { Barters = UseMode.CheckmarkAndTooltip }
+                : new RuleSettings { Crafts = UseMode.CheckmarkAndTooltip };
+            var covered = Uses(Quest());
+            var later = Uses(Quest(time: NeedTime.Later));
+            foreach (var uses in new[] { covered, later })
+            {
+                if (barter)
+                    uses.Barters.Add(new BarterUse());
+                else
+                    uses.Crafts.Add(new CraftUse { Amount = 1 });
+            }
+
+            Assert.Equal(Outline(MarkColor.Enough), Resolve(covered, settings, owned: Stash(0, 5)));
+            Assert.Equal(Outline(MarkColor.Later), Resolve(later, settings));
+        }
+
         [Fact]
         public void WhyStyleColours()
         {
@@ -176,6 +198,12 @@ namespace MoreCheckmarks.Tests
             Assert.Equal(Outline(MarkColor.Now), Resolve(Flexible(BoltOrNut()), questsFirst, wishlisted: true));
         }
 
+        [Fact]
+        public void WishlistBeatsACoveredNeed()
+        {
+            Assert.Equal(Solid(MarkColor.Wishlist), Resolve(Uses(Quest()), owned: Stash(0, 5), wishlisted: true));
+        }
+
         [Theory]
         [InlineData(UseMode.TooltipOnly)]
         [InlineData(UseMode.Off)]
@@ -203,6 +231,16 @@ namespace MoreCheckmarks.Tests
 
             var settings = new RuleSettings { Quests = UseMode.TooltipOnly };
             Assert.Equal(Mark.None, Resolve(ItemUses.None, settings, gameSaysNeeded: true));
+        }
+
+        [Theory]
+        [InlineData(WhichWins.QuestsFirst, MarkColor.Quest)]
+        [InlineData(WhichWins.HideoutFirst, MarkColor.Hideout)]
+        public void GameSaysNeededAlongsideTheHideout(WhichWins whichWins, MarkColor expected)
+        {
+            var why = new RuleSettings { Style = MarkStyle.WhyThenWhen, WhichWins = whichWins };
+
+            Assert.Equal(Solid(expected), Resolve(Uses(Hideout()), why, gameSaysNeeded: true));
         }
 
         [Theory]

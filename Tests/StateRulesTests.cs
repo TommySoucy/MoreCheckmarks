@@ -117,14 +117,14 @@ namespace MoreCheckmarks.Tests
         }
 
         [Theory]
-        [InlineData(UseMode.TooltipOnly, false)]
-        [InlineData(UseMode.Off, false)]
-        public void UseWithoutCheckmarkGivesNoState(UseMode mode, bool coveredWhenOwningNone)
+        [InlineData(UseMode.TooltipOnly)]
+        [InlineData(UseMode.Off)]
+        public void UseWithoutCheckmarkGivesNoState(UseMode mode)
         {
             var settings = new RuleSettings { Quests = mode };
 
             Assert.Equal(ItemState.None, State(Uses(Quest(5)), Stash(0, 0), false, settings));
-            Assert.Equal(coveredWhenOwningNone, Covered(Uses(Quest(5)), Stash(0, 0), settings));
+            Assert.False(Covered(Uses(Quest(5)), Stash(0, 0), settings));
         }
 
         [Fact]
@@ -139,6 +139,18 @@ namespace MoreCheckmarks.Tests
 
             settings.Hideout = UseMode.Off;
             Assert.True(Covered(uses, Stash(0, 2), settings));
+        }
+
+        [Fact]
+        public void AllCoveredIgnoresFlexibleNeeds()
+        {
+            var flexible = new FlexibleNeed { ItemIds = new[] { "bolt", "nut" }, Amount = 5, Time = NeedTime.Now };
+            var uses = Uses(Quest(2));
+            uses.Flexible.Add(flexible);
+
+            Assert.True(Covered(uses, Stash(0, 2)));
+            uses.Needs.Clear();
+            Assert.False(Covered(uses, Stash(0, 9)));
         }
 
         [Fact]
