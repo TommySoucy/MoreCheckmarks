@@ -290,19 +290,15 @@ public class NeedsService(
 
     private void AddBarters(NeedsPayload payload, Dictionary<MongoId, string> traderNames)
     {
-        // The game's own traders, in the order of the Traders class.
-        foreach (var field in typeof(Traders).GetFields())
+        // Traders of other mods too. The server loads them in no fixed order, but a tooltip lists only the first
+        // few barters, so they are sorted. By id gives the order of SPT's Traders class.
+        foreach (var (traderId, trader) in tradersTable.OrderBy(entry => entry.Key.ToString(), StringComparer.Ordinal))
         {
-            if (field.GetValue(null) is not MongoId traderId)
-            {
-                continue;
-            }
-
             try
             {
                 // Fence's offers change, so they come from his service and not from the database.
                 var assort = (traderId == Traders.FENCE ? fenceService.GetRawFenceAssorts() : null)
-                             ?? tradersTable.GetTrader(traderId)?.Assort;
+                             ?? trader?.Assort;
                 if (assort != null)
                 {
                     AddOffers(payload, traderId, traderNames.GetValueOrDefault(traderId) ?? traderId, assort);
