@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>disable</Nullable>
     <IsPackable>false</IsPackable>
     <RootNamespace>MoreCheckmarks.Tests</RootNamespace>
@@ -15,10 +15,8 @@
 
   <ItemGroup>
     <!-- Link the pure source under test; no game/Unity dependencies. -->
-    <Compile Include="..\Client\QuestPrerequisites.cs" />
-    <Compile Include="..\Client\Models.cs" />
-    <Compile Include="..\Client\InventoryCounts.cs" />
-    <Compile Include="..\Client\QuestFirFilter.cs" />
+    <Compile Include="..\Client\Rules\*.cs" />
+    <Compile Include="..\Server\MoreCheckmarksServerConfig.cs" />
   </ItemGroup>
 
 </Project>

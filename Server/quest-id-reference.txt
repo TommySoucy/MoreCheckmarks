@@ -1,5 +1,5 @@
 This file will be (re)generated automatically when you start your SPT server.
-After your first server start it will list every quest as:
+After your first server start it will list every quest that has a name as:
 
     Quest Name [Trader] = questId
 

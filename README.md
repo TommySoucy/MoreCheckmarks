@@ -1,148 +1,131 @@
-# MoreCheckmarks v3.0.0 - SPT 4.1 Update
+# MoreCheckmarks v4.0.0 for SPT 5.0
 
-## Overview
+Checkmarks and tooltips on the items you need for quests, the hideout, your wishlist, crafts and barters.
 
-A mod for SPT that shows colored checkmarks on items needed for hideout upgrades, quests, wishlist, barters, and crafting recipes.
+The checkmark answers one question first: do you need this item now, or later? The details are one key away.
 
-The tooltip displays detailed information about what each item is needed for, including counts and specific module/quest/recipe names.
-
----
-
-## Features
-
-### Checkmark Colors
-
-- **RED** - Item is needed for hideout but you need **more** to fulfill the requirement of at least one module
-- **GREEN** - Item is needed for hideout and you have **enough** to fulfill the requirements (behavior configurable - see `Fulfilled Any Can Be Upgraded` setting)
-- **YELLOW** - Item is needed for a quest/task
-- **BLUE** - Item is on your wishlist
-- **MAGENTA** - Item is needed for a trade/barter
-- **CYAN** - Item is needed for a crafting recipe
-
-All colors are fully customizable in the config.
-
-### Tooltip Information
-
-- Shows "found in raid count" / "total count in stash"
-- Individual color coding for each module (green, red, or blue) based on whether you have enough for that specific module
-- Shows counts: (current count in stash / total count needed by all modules)
-- Lists all quests, hideout modules, barters, and crafts the item is needed for
-
-### "Take" Action Color Coding
-
-If the "Take" option is available when picking up loose loot, it will be color coded to match the checkmark system.
-
-### Quest Item Handling
-
-If an item is needed for a quest or is found in raid (so would already have a checkmark), it will show the appropriate color but still display the quest information in the tooltip.
+![Checkmarks in the stash, style "When you need it"](Client/hub/example0.png)
 
 ---
 
-## What's New in v2.0.0
+## Checkmarks
 
-### 🎮 F12 In-Game Configuration Menu
+| Mark | Meaning | Default colour |
+|---|---|---|
+| Solid amber | Needed now | `#FFB52E` |
+| Amber outline | Would do for a current quest that takes any of several items | `#FFB52E` |
+| Solid blue | On your wishlist | `#4FC3FF` |
+| Grey outline | Needed later | `#93A3B1` |
+| Green outline | Needed, and you have enough | `#5FD35F` |
+| White outline | Found in raid, not needed | `#E8E8E8` |
+| Magenta outline | Used only in barters (switched off by default) | `#FF00FF` |
+| Cyan outline | Used only in crafts (switched off by default) | `#00FFFF` |
 
-_Almost_ all settings are now accessible through BepInEx's F12 configuration menu! No more editing config files manually.
+An item with several uses shows one mark. The order is: needed now, would do, wishlist, needed later, enough, barter, craft, found in raid. The setting "Which wins" can put the wishlist first.
 
-- **Live color pickers** with RGB sliders
-- **Organized categories**: Hideout, Quests, Barter & Craft, Priority, Colors
-- **Hoverable descriptions** explaining each setting
-- Changes apply after switching menus (e.g., leave stash → main menu → return)
+**Now and later**
 
-### 🎯 Quest Prerequisite Display
+- **Now:** quests you have accepted or can accept, and the next level of a hideout area once its other requirements (areas, traders, skills) are met.
+- **Later:** quests that are still locked, and all other hideout levels.
+- Finished quests, built hideout levels and levels under construction do not count.
 
-When enabled, the tooltip now shows how many prerequisite quests you need to complete before each quest becomes available:
+**What you have** is your stash plus what you carry. In a Scav raid the needs are still your PMC's: the stash line includes the gear your PMC left at home, and "ON YOU" is what the Scav carries.
 
-- **Color-coded status**:
-  - 🟢 **Green** `(0 prereqs)` - Quest is available now
-  - 🟡 **Yellow** `(1-9 prereqs)` - Quest is close to being unlocked
-  - ⚪ **Gray** `(10+ prereqs)` - Quest is far away (e.g., Collector)
-- **Smart sorting** - Quests are sorted by prerequisite count, so items needed for soon-to-be-available quests appear first
-- Can be disabled in settings if you prefer the classic view
+Roubles, dollars and euros never get a checkmark. You can still see their uses with the details key.
+
+Special quest items, and weapons that fit a weapon assembly quest you have accepted, are marked as needed now.
+
+### "Why, then when"
+
+This second style colours by the use instead: quests yellow (`#FFD83D`), hideout red (`#FF6F61`). Solid is now, outline is later. The other marks stay as above. If both need an item at the same time, the quest colour wins unless you set "Which wins" to "Hideout first".
+
+![Checkmarks in the stash, style "Why, then when"](Client/hub/example1.png)
+
+### Loose loot
+
+In a raid, the name of a loose item is drawn in the colour of its checkmark.
+
+![The name of loose bolts in the colour of their checkmark](Client/hub/example4.png)
 
 ---
 
-## Installation
+## Tooltips
 
-1. Download and extract the zip file into your SPT game folder
-2. You should end up with:
-   - `BepInEx/plugins/MoreCheckmarks/MoreCheckmarks.dll`
-   - `BepInEx/plugins/MoreCheckmarks/MoreCheckmarksAssets`
-   - `SPT_Runtime/user/mods/MoreCheckmarksBackend/MoreCheckmarksBackend.dll`
+Put the mouse on a checkmark to see a short summary: what you have, what you need now and later, and how many other uses there are.
 
-> **Upgrading from v2.x / SPT 4.0?** The server mod directory moved from `SPT/user/mods/` to
-> `SPT_Runtime/user/mods/` in SPT 4.1. Delete the old `SPT/user/mods/MoreCheckmarksBackend` folder if
-> it is still there.
+![The short tooltip](Client/hub/example2.png)
+
+Hold the **details key** (Left Alt by default) for the detailed tooltip: quests and hideout levels with their amounts, crafts and barters. Each section shows up to 8 entries, then "+N more".
+
+![The detailed tooltip](Client/hub/example3.png)
+
+A mark looks paler on a cell the game highlights, as on the bolts under the mouse in these two pictures.
+
+The details key works on any item, with or without a checkmark: hold it while the mouse is on the item, and the list is added under the item's name. An item with no uses, or one that is not searched yet, shows nothing extra.
+
+- Amounts are what is needed, not what is missing. What you already handed in is taken off.
+- "Any of several items" lists quests that accept this item or others. Their amounts are not added to Now or Later.
+- "3 quests away" after a quest means that only other quests stand in the way, and how many.
+- Story quests without a name are shown as "Main story", other nameless quests as "Hidden quest".
 
 ---
 
-## Configuration
+## Settings (F12)
 
-Press **F12** in-game to access all settings. Below are the available options:
+Changes apply at once, also to checkmarks already on screen.
 
-### Hideout Settings
+| Setting | Values (default first) | What it does |
+|---|---|---|
+| **1. Look** | | |
+| Checkmarks show | When you need it / Why, then when | Colour by now or later, or by quest or hideout |
+| Tooltip | Clean / Detailed | "Detailed" shows the detailed tooltip on a checkmark without the key |
+| Details key | Left Alt | Hold it to see the detailed tooltip of an item |
+| **2. What counts** | | |
+| Look ahead | Now and later / Now only | "Now only" leaves out later quests and hideout levels, crafts above the level of your hideout area and barters above your loyalty level |
+| Found in raid | Follow each need / Ignore | "Follow each need" counts only found-in-raid items where a need asks for them. "Ignore" counts every copy |
+| **3. Uses** | | |
+| Quests | Checkmark + tooltip / Tooltip only / Off | |
+| Hideout | Checkmark + tooltip / Tooltip only / Off | |
+| Wishlist | Checkmark + tooltip / Tooltip only / Off | Only items you added yourself |
+| Crafts | Tooltip only / Checkmark + tooltip / Off | |
+| Barters | Tooltip only / Checkmark + tooltip / Off | |
 
-| Setting                           | Description                                                                                                                                                                   |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Show Hideout Checkmarks**       | Show checkmark and tooltip for hideout areas this item is needed for. Default on. When disabled, no hideout checkmark or "Needed for area" tooltip section is shown.         |
-| **Fulfilled Any Can Be Upgraded** | When TRUE, shows fulfilled checkmark when AT LEAST ONE hideout module can be upgraded. When FALSE, shows fulfilled only when ALL modules requiring this item can be upgraded. |
-| **Show Future Module Levels**     | Show requirements for future hideout module levels instead of only the next one.                                                                                              |
-| **Only Show Hideout Checkmark On FIR Items** | When enabled, hideout needs only drive the checkmark for Found In Raid (FIR) items. Non-FIR items get no hideout checkmark (quests, wishlist, barters, and crafts can still show one). The "Needed for area" tooltip lines are still shown. |
+**Tooltip only** means the use gives no checkmark. It is still listed in the tooltip of an item that has a checkmark for another reason. On any other item, hold the details key to see it.
 
-### Quest Settings
+With **Quests** set to "Off" or "Tooltip only", the game's own checkmark on special quest items and on weapons that fit a quest is hidden too.
 
-| Setting                                  | Description                                                                                                                                                                                                                                                                                            |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Show Quest Checkmarks**                | Show checkmark and tooltip for quests this item is needed for. Default on. When disabled, no quest checkmark or quest tooltip section is shown.                                                                                                                                                          |
-| **Include Future Quests**                | Consider future quests when checking which quests an item is required for. If false, behaves like vanilla.                                                                                                                                                                                              |
-| **Show Prerequisite Count**              | Show the number of prerequisite quests needed before each quest becomes available, with color coding and sorting.                                                                                                                                                                                       |
-| **Show Quest Checkmarks for Non-FIR Items** | When enabled, quest checkmarks appear on items even if they aren't found in raid. Useful if your SPT is configured to accept non-FIR items for quest turn-ins. This is about whether *your stored item* is FIR.                                                                                       |
-| **Only Show FiR-Required Quests**        | When enabled, quest checkmarks only appear for quests that **require** the item to be Found In Raid. Quests that accept non-FIR items (e.g. Ragman's *Hot Delivery*) won't show a quest checkmark. This is about whether the **quest** requires FIR — separate from the option above. Default off; hardcore players should leave it off. |
+### Advanced
 
-### Barter & Craft Settings
+Tick "Advanced settings" in the F12 menu to see these.
 
-| Setting               | Description                                                              |
-| --------------------- | ------------------------------------------------------------------------ |
-| **Show Barter**       | Show checkmark and tooltip for barter/trades this item is needed for.    |
-| **Show Craft**        | Show checkmark and tooltip for crafting recipes this item is needed for. |
-| **Show Future Craft** | Show crafting recipes for hideout areas of higher level than current.    |
+| Setting | Values (default first) | What it does |
+|---|---|---|
+| Which wins | Quests first / Hideout first / Wishlist first | Which use decides the checkmark of an item with several |
+| Now colour | `#FFB52E` | Needed now in "When you need it", and the "would do" outline in both styles |
+| Later colour | `#93A3B1` | "When you need it" only |
+| Enough colour | `#5FD35F` | |
+| Wishlist colour | `#4FC3FF` | |
+| Quest colour | `#FFD83D` | "Why, then when" only |
+| Hideout colour | `#FF6F61` | "Why, then when" only |
+| Craft colour | `#00FFFF` | |
+| Barter colour | `#FF00FF` | |
+| Found in raid colour | `#E8E8E8` | |
+| Debug log | Off / On | Writes what the mod does to the BepInEx log, to help find a problem |
 
-### Priority Settings
+---
 
-These settings decide which checkmark color to display when an item is needed for multiple things. Higher number = higher priority.
+## Server settings (`config.json`)
 
-| Setting               | Description                      |
-| --------------------- | -------------------------------- |
-| **Quest Priority**    | Priority for quest checkmarks    |
-| **Hideout Priority**  | Priority for hideout checkmarks  |
-| **Wishlist Priority** | Priority for wishlist checkmarks |
-| **Barter Priority**   | Priority for barter checkmarks   |
-| **Craft Priority**    | Priority for craft checkmarks    |
-
-### Color Settings
-
-All colors can be customized using RGB sliders. Default colors:
-
-| Setting             | Default     |
-| ------------------- | ----------- |
-| **Need More Color** | Light Red   |
-| **Fulfilled Color** | Light Green |
-| **Wishlist Color**  | Light Blue  |
-| **Barter Color**    | Magenta     |
-| **Craft Color**     | Cyan        |
-
-### Server Configuration (`config.json`)
-
-Some quest-hiding options live in a server-side config file rather than the F12 menu, since they require server data. The file is created automatically with defaults on first server start at:
+The server half creates this file with its defaults when the server first starts:
 
 `SPT_Runtime/user/mods/MoreCheckmarksBackend/config.json`
 
-| Setting                    | Default | Description                                                                                                                                                                  |
-| -------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`hideInactiveEventQuests`** | `true`  | Hide checkmarks for inactive seasonal/event quests (Christmas, Halloween, etc.) that aren't currently active. Set to `false` to show them like before.                       |
-| **`excludedQuestIds`**     | `[]`    | A list of quest IDs to completely ignore (no checkmarks). Useful for quests you never do (e.g. *Compensation For Damage*).                                                    |
+| Setting | Default | What it does |
+|---|---|---|
+| `hideInactiveEventQuests` | `true` | Ignore event quests (Christmas, Halloween and so on) while their event is not running |
+| `excludedQuestIds` | `[]` | Quest IDs to ignore completely, for quests you never do |
 
-**Finding quest IDs:** On every server start, the mod writes a readable lookup file next to the config at `SPT_Runtime/user/mods/MoreCheckmarksBackend/quest-id-reference.txt`, listing every quest as `Quest Name [Trader] = questId`. Copy the IDs you want to hide into `excludedQuestIds`, for example:
+To find a quest ID, open `quest-id-reference.txt` in the same folder. The server rewrites it on every start, with a line `Quest Name [Trader] = questId` for each quest that has a name.
 
 ```json
 {
@@ -151,14 +134,31 @@ Some quest-hiding options live in a server-side config file rather than the F12 
 }
 ```
 
-Changes to `config.json` take effect after a server restart.
+Restart the server after changing `config.json`.
+
+Quests of the other faction, Arena quests and quests above your prestige level are always left out.
 
 ---
 
-## Compatibility
+## Installation
 
-- **SPT Version**: 4.1.x
-- **Required**: BepInEx (included with SPT)
+Needs **SPT 5.0.x**. The mod has two halves, a plugin and a server mod. Install both.
+
+1. Download the zip and extract it over your SPT folder.
+2. You should end up with:
+   - `BepInEx/plugins/MoreCheckmarks/MoreCheckmarks.dll`
+   - `SPT_Runtime/user/mods/MoreCheckmarksBackend/MoreCheckmarksBackend.dll`
+   - `SPT_Runtime/user/mods/MoreCheckmarksBackend/MoreCheckmarksBackend.deps.json`
+   - `SPT_Runtime/user/mods/MoreCheckmarksBackend/quest-id-reference.txt`
+
+If the server half is missing, accepted quests and the hideout still work, but later quests, crafts and barters are missing, and the mod logs one error.
+
+---
+
+## Known limitations
+
+- After switching the game language during a raid, some names stay in the old language until you are back in the main menu.
+- The mod's own words are in English only. Quest, item and trader names follow the game language.
 
 ---
 
@@ -169,6 +169,19 @@ Original mod by **TommySoucy**. SPT 4.0 port and new features by TommySoucy & Be
 ---
 
 ## Changelog
+
+### v4.0.0
+
+**Requires SPT 5.0.x.** It does not run on SPT 4.1. Stay on v3.0.0 there.
+
+- New checkmarks: solid for needed now, outline for needed later or enough. A second style colours by quest or hideout.
+- New tooltips: a short summary by default, a detailed one while you hold the details key, on any item.
+- Amber outline for items that would do for a quest that takes any of several. Their amounts are no longer added to each item.
+- In a raid the name of loose loot is coloured, no longer "Take".
+- Checkmarks on screen update when your items, quests or hideout change.
+- New, shorter F12 settings. **Your old F12 settings do not carry over.**
+- Crafts and barters now give no checkmark by default. Their uses are "Tooltip only": you see them with the details key.
+- The server settings in `config.json` work as before.
 
 ### v3.0.0
 
