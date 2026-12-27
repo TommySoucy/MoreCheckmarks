@@ -1,0 +1,442 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using MoreCheckmarks.Rules;
+using Xunit;
+
+namespace MoreCheckmarks.Tests
+{
+    public class TooltipTextTests
+    {
+        private static Need Quest(string label, long amount, NeedTime time = NeedTime.Now, bool fir = false,
+            int? steps = null) =>
+            new Need
+            {
+                ItemId = "bolt", Label = label, Amount = amount, Time = time, Fir = fir, Steps = steps,
+                Source = NeedSource.Quest
+            };
+
+        private static Need Hideout(string label, long amount, NeedTime time = NeedTime.Now, int steps = 1) =>
+            new Need
+            {
+                ItemId = "bolt", Label = label, Amount = amount, Time = time, Steps = steps,
+                Source = NeedSource.Hideout
+            };
+
+        private static FlexibleNeed Flexible(string label, long amount, NeedTime time = NeedTime.Now,
+            bool fir = false) =>
+            new FlexibleNeed
+            {
+                ItemIds = new[] { "bolt", "nut" }, Label = label, Amount = amount, Time = time, Fir = fir
+            };
+
+        private static CraftUse Craft(string product, int amount, bool available = false) =>
+            new CraftUse { ProductLabel = product, Amount = amount, Available = available };
+
+        private static BarterUse Barter(string trader, int level, bool available = false) =>
+            new BarterUse { TraderLabel = trader, Level = level, Available = available };
+
+        private static ItemUses Uses(params Need[] needs) => new ItemUses { Needs = needs.ToList() };
+
+        private static string Plain(string text) => text == null ? null : Regex.Replace(text, "<[^>]*>", "");
+
+        private static string Lines(params string[] lines) => string.Join("\n", lines);
+
+        private static string Clean(ItemUses uses, Owned owned = default, bool wishlisted = false,
+            RuleSettings s = null) =>
+            Plain(TooltipText.Clean(uses, owned, wishlisted, s ?? new RuleSettings()));
+
+        private static string Detailed(ItemUses uses, Owned owned = default, bool wishlisted = false,
+            RuleSettings s = null) =>
+            Plain(TooltipText.Detailed(uses, owned, wishlisted, s ?? new RuleSettings()));
+
+        private static readonly Owned BoltsOwned = new Owned(4, 12, 1, 3);
+
+        private static ItemUses Bolts() => new ItemUses
+        {
+            Needs = new List<Need>
+            {
+                Hideout("Gym 1", 5, NeedTime.Later),
+                Hideout("Water Collector 1", 5),
+                Hideout("Stash 4", 10, NeedTime.Later),
+                Hideout("Weapon Rack 1", 15, NeedTime.Later),
+                Hideout("Workbench 2", 10),
+                Hideout("Gear Rack 1", 15, NeedTime.Later)
+            },
+            Flexible = new List<FlexibleNeed> { Flexible("Main story", 5, fir: true) },
+            Crafts = new List<CraftUse>
+            {
+                Craft("Magazine case", 4), Craft("Grenade case", 5), Craft("Item case", 2),
+                Craft("Ammo case", 1), Craft("Documents case", 3)
+            },
+            Barters = new List<BarterUse> { Barter("Prapor", 1), Barter("Ragman", 4) }
+        };
+
+        [Fact]
+        public void CleanShowsTheSpecExample()
+        {
+            Assert.Equal(Lines(
+                "STASH 12  (4 found in raid)",
+                "ON YOU 3  (1 found in raid)",
+                "Now 15   Workbench 2, Water Collector 1",
+                "Later 45   4 upgrades",
+                "Also: 5 crafts, 2 barters, 1 flexible quest"), Clean(Bolts(), BoltsOwned));
+        }
+
+        [Fact]
+        public void HeadingsAreBoldAndFoundInRaidAmountsAreOrange()
+        {
+            var uses = Uses(Quest("Shortage", 3, fir: true));
+            uses.Crafts.Add(Craft("Item case", 2));
+            var owned = new Owned(1, 2, 0, 0);
+
+            Assert.Equal(Lines(
+                "STASH 2  (<color=#dd831a>1</color> found in raid)",
+                "<b>Now</b> 3   Shortage",
+                "<b>Also</b>: 1 craft"), TooltipText.Clean(uses, owned, false, new RuleSettings()));
+            Assert.Equal(Lines(
+                "STASH 2  (<color=#dd831a>1</color> found in raid)",
+                "<b>Now</b> 3",
+                "  Shortage: <color=#dd831a>3</color> found in raid",
+                "<b>Crafts</b>: Item case 2"), TooltipText.Detailed(uses, owned, false, new RuleSettings()));
+        }
+
+        [Fact]
+        public void CleanNeverExceedsSevenLines()
+        {
+            var uses = new ItemUses();
+            for (var i = 0; i < 30; i++)
+            {
+                uses.Needs.Add(Quest("Quest " + i, 1));
+                uses.Needs.Add(Hideout("Upgrade " + i, 1, NeedTime.Later));
+                uses.Flexible.Add(Flexible("Choice " + i, 1));
+                uses.Crafts.Add(Craft("Craft " + i, 1));
+                uses.Barters.Add(Barter("Trader " + i, 1));
+            }
+
+            var text = Clean(uses, new Owned(50, 50, 50, 50), true);
+
+            Assert.Equal(Lines(
+                "STASH 50  (50 found in raid)",
+                "ON YOU 50  (50 found in raid)",
+                "You have enough",
+                "Now 30   Quest 0, Quest 1, +28 more",
+                "Later 30   30 upgrades",
+                "On wishlist",
+                "Also: 30 crafts, 30 barters, 30 flexible quests"), text);
+        }
+
+        [Fact]
+        public void CleanCountsUpgradesAndQuestsForLater()
+        {
+            var uses = Uses(Quest("A", 1, NeedTime.Later), Hideout("B 1", 2, NeedTime.Later),
+                Quest("C", 3, NeedTime.Later));
+            uses.Barters.Add(Barter("Prapor", 1));
+            uses.Flexible.Add(Flexible("D", 1));
+            uses.Flexible.Add(Flexible("E", 1, NeedTime.Later));
+
+            Assert.Equal(Lines(
+                "STASH 0",
+                "Later 6   1 upgrade, 2 quests",
+                "Also: 1 barter, 2 flexible quests"), Clean(uses));
+        }
+
+        [Fact]
+        public void CleanOmitsEmptyParts()
+        {
+            Assert.Equal("STASH 0\nNow 5   Workbench 2", Clean(Uses(Hideout("Workbench 2", 5))));
+        }
+
+        [Fact]
+        public void EnoughComesAfterCounts()
+        {
+            var uses = Uses(Hideout("Workbench 2", 5));
+
+            Assert.Equal("You have enough", Clean(uses, new Owned(0, 5, 0, 0)).Split('\n')[1]);
+            Assert.Equal("You have enough", Clean(uses, new Owned(0, 4, 0, 1)).Split('\n')[2]);
+            Assert.Equal("You have enough", Detailed(uses, new Owned(0, 5, 0, 0)).Split('\n')[1]);
+            Assert.Equal("You have enough", Detailed(uses, new Owned(0, 4, 0, 1)).Split('\n')[2]);
+        }
+
+        [Fact]
+        public void OnlyFlexible()
+        {
+            var uses = new ItemUses { Flexible = new List<FlexibleNeed> { Flexible("Main story", 5) } };
+
+            Assert.Equal("STASH 0\nAlso: 1 flexible quest", Clean(uses));
+            Assert.Equal("STASH 0\nAny of several items\n  Main story: 5", Detailed(uses));
+        }
+
+        [Fact]
+        public void DetailedShowsTheSpecExample()
+        {
+            Assert.Equal(Lines(
+                "STASH 12  (4 found in raid)",
+                "ON YOU 3  (1 found in raid)",
+                "Now 15",
+                "  Workbench 2: 10",
+                "  Water Collector 1: 5",
+                "Later 45",
+                "  Gear Rack 1: 15",
+                "  Weapon Rack 1: 15",
+                "  Stash 4: 10",
+                "  Gym 1: 5",
+                "Any of several items",
+                "  Main story: 5 found in raid",
+                "Crafts: Magazine case 4, Grenade case 5, Item case 2, Ammo case 1, Documents case 3",
+                "Barters: Prapor LL1, Ragman LL4"), Detailed(Bolts(), BoltsOwned));
+        }
+
+        [Fact]
+        public void DetailedShowsEveryKindOfLine()
+        {
+            var uses = Uses(Quest("Delivery from the Past", 5, fir: true), Hideout("Workbench 2", 10),
+                Quest("Shortage", 3, NeedTime.Later, steps: 2), Hideout("Gear Rack 1", 15, NeedTime.Later));
+            uses.Flexible.Add(Flexible("Main story", 5, fir: true));
+            uses.Crafts.Add(Craft("Magazine case", 4));
+            uses.Crafts.Add(Craft("Grenade case", 5));
+            uses.Barters.Add(Barter("Prapor", 1));
+            uses.Barters.Add(Barter("Ragman", 4));
+            uses.Barters.Add(Barter("Ragman", 4));
+            uses.Barters.Add(Barter("Ragman", 4));
+            var settings = new RuleSettings { WhichWins = WhichWins.HideoutFirst };
+
+            Assert.Equal(Lines(
+                "STASH 0",
+                "Now 15",
+                "  Workbench 2: 10",
+                "  Delivery from the Past: 5 found in raid",
+                "Later 18",
+                "  Gear Rack 1: 15",
+                "  Shortage: 3, 2 quests away",
+                "Any of several items",
+                "  Main story: 5 found in raid",
+                "Crafts: Magazine case 4, Grenade case 5",
+                "Barters: Prapor LL1, Ragman LL4 x3"), Detailed(uses, s: settings));
+        }
+
+        [Theory]
+        [InlineData(WhichWins.QuestsFirst, "Quest big", "Quest small")]
+        [InlineData(WhichWins.WishlistFirst, "Quest big", "Quest small")]
+        [InlineData(WhichWins.HideoutFirst, "Hideout A", "Hideout B")]
+        public void NowOrder(WhichWins whichWins, string first, string second)
+        {
+            var uses = Uses(Hideout("Hideout B", 7), Quest("Quest small", 1), Hideout("Hideout A", 7),
+                Quest("Quest big", 2));
+            var settings = new RuleSettings { WhichWins = whichWins };
+
+            var detailed = Detailed(uses, s: settings).Split('\n');
+
+            Assert.Equal(new[] { first, second }, new[] { detailed[2], detailed[3] }.Select(LabelOf));
+            Assert.Contains("Now 17   " + first + ", " + second + ", +2 more", Clean(uses, s: settings));
+            // The lists are shared, so they keep their order.
+            Assert.Equal("Hideout B", uses.Needs[0].Label);
+        }
+
+        private static string LabelOf(string line) => line.Substring(2, line.IndexOf(':') - 2);
+
+        [Fact]
+        public void LaterUpgradesComeBeforeQuests()
+        {
+            var uses = Uses(Quest("Near quest", 9, NeedTime.Later, steps: 0),
+                Hideout("Far 3", 9, NeedTime.Later, 3), Hideout("Near 2", 1, NeedTime.Later, 2),
+                Hideout("Near 1", 4, NeedTime.Later, 2));
+            var settings = new RuleSettings { WhichWins = WhichWins.HideoutFirst };
+
+            Assert.Equal(Lines(
+                "STASH 0",
+                "Later 23",
+                "  Near 1: 4",
+                "  Near 2: 1",
+                "  Far 3: 9",
+                "  Near quest: 9"), Detailed(uses, s: settings));
+        }
+
+        [Fact]
+        public void LaterQuestOrder()
+        {
+            var uses = Uses(Quest("Three", 1, NeedTime.Later, steps: 3), Quest("Unknown", 1, NeedTime.Later),
+                Quest("One", 1, NeedTime.Later, fir: true, steps: 1));
+
+            Assert.Equal(Lines(
+                "STASH 0",
+                "Later 3",
+                "  One: 1 found in raid, 1 quest away",
+                "  Three: 1, 3 quests away",
+                "  Unknown: 1"), Detailed(uses));
+        }
+
+        [Fact]
+        public void IgnoringFirDropsItFromNeedLines()
+        {
+            var uses = Uses(Quest("Shortage", 3, fir: true));
+            uses.Flexible.Add(Flexible("Main story", 5, fir: true));
+            var settings = new RuleSettings { Fir = FirMode.Ignore };
+
+            Assert.Equal(Lines(
+                "STASH 1  (1 found in raid)",
+                "Now 3",
+                "  Shortage: 3",
+                "Any of several items",
+                "  Main story: 5"), Detailed(uses, new Owned(1, 1, 0, 0), s: settings));
+        }
+
+        [Fact]
+        public void DetailedPutsWishlistBeforeTheOtherUses()
+        {
+            var uses = Uses(Hideout("Workbench 2", 5));
+            uses.Crafts.Add(Craft("Item case", 2));
+
+            Assert.Equal(Lines(
+                "STASH 0",
+                "Now 5",
+                "  Workbench 2: 5",
+                "On wishlist",
+                "Crafts: Item case 2"), Detailed(uses, wishlisted: true));
+        }
+
+        [Fact]
+        public void DetailedStopsAtEight()
+        {
+            var barters = new ItemUses
+            {
+                Barters = Enumerable.Range(0, 270).Select(i => Barter("Trader " + i, 1)).ToList()
+            };
+            var shown = string.Join(", ", Enumerable.Range(0, 8).Select(i => "Trader " + i + " LL1"));
+
+            Assert.Equal("STASH 0\nBarters: " + shown + ", +262 more", Detailed(barters));
+
+            var needs = Uses(Enumerable.Range(10, 12).Select(i => Quest("Quest " + i, 1)).ToArray());
+            var lines = Detailed(needs).Split('\n');
+
+            Assert.Equal(11, lines.Length);
+            Assert.Equal("Now 12", lines[1]);
+            Assert.Equal("  Quest 17: 1", lines[9]);
+            Assert.Equal("  +4 more", lines[10]);
+        }
+
+        [Fact]
+        public void EverySectionStopsAtEight()
+        {
+            var uses = new ItemUses();
+            for (var i = 10; i < 19; i++)
+            {
+                uses.Needs.Add(Quest("Later " + i, 1, NeedTime.Later));
+                uses.Flexible.Add(Flexible("Choice " + i, 1));
+                uses.Crafts.Add(Craft("Craft " + i, 1));
+            }
+
+            var lines = Detailed(uses).Split('\n');
+
+            Assert.Equal(new[] { "  Later 17: 1", "  +1 more", "Any of several items" },
+                lines.Skip(9).Take(3));
+            Assert.Equal(new[] { "  Choice 17: 1", "  +1 more" }, lines.Skip(19).Take(2));
+            Assert.EndsWith("Craft 17 1, +1 more", lines[21]);
+            Assert.Equal(22, lines.Length);
+        }
+
+        [Fact]
+        public void EqualBartersMergeBeforeTheLimit()
+        {
+            var uses = new ItemUses();
+            // Nine different offers, the first and the last of them three times each.
+            for (var level = 1; level <= 9; level++)
+                uses.Barters.Add(Barter("Prapor", level));
+            foreach (var level in new[] { 1, 1, 9, 9 })
+                uses.Barters.Add(Barter("Prapor", level));
+
+            Assert.Equal(
+                "STASH 0\nBarters: Prapor LL1 x3, Prapor LL2, Prapor LL3, Prapor LL4, Prapor LL5, Prapor LL6, " +
+                "Prapor LL7, Prapor LL8, +3 more", Detailed(uses));
+            Assert.Equal("STASH 0\nAlso: 13 barters", Clean(uses));
+        }
+
+        [Fact]
+        public void NowOnlyHidesLater()
+        {
+            var uses = Uses(Hideout("Workbench 2", 5), Hideout("Gym 1", 9, NeedTime.Later));
+            uses.Flexible.Add(Flexible("Now choice", 1));
+            uses.Flexible.Add(Flexible("Later choice", 1, NeedTime.Later));
+            uses.Crafts.Add(Craft("Reachable", 1, true));
+            uses.Crafts.Add(Craft("Locked", 1));
+            uses.Barters.Add(Barter("Prapor", 1, true));
+            uses.Barters.Add(Barter("Ragman", 4));
+            var settings = new RuleSettings { LookAhead = LookAhead.NowOnly };
+            var owned = new Owned(0, 5, 0, 0);
+
+            Assert.Equal(Lines(
+                "STASH 5",
+                "You have enough",
+                "Now 5   Workbench 2",
+                "Also: 1 craft, 1 barter, 1 flexible quest"), Clean(uses, owned, s: settings));
+            Assert.Equal(Lines(
+                "STASH 5",
+                "You have enough",
+                "Now 5",
+                "  Workbench 2: 5",
+                "Any of several items",
+                "  Now choice: 1",
+                "Crafts: Reachable 1",
+                "Barters: Prapor LL1"), Detailed(uses, owned, s: settings));
+        }
+
+        [Theory]
+        [InlineData("Quests", "Quest one")]
+        [InlineData("Hideout", "Workbench 2")]
+        [InlineData("Wishlist", "On wishlist")]
+        [InlineData("Crafts", "Item case")]
+        [InlineData("Barters", "Prapor")]
+        public void OffHidesAUse(string use, string word)
+        {
+            var uses = Uses(Quest("Quest one", 1), Hideout("Workbench 2", 1));
+            uses.Flexible.Add(Flexible("Quest one of several", 1));
+            uses.Crafts.Add(Craft("Item case", 1));
+            uses.Barters.Add(Barter("Prapor", 1));
+            var settings = new RuleSettings();
+            Assert.Contains(word, Detailed(uses, wishlisted: true, s: settings));
+
+            typeof(RuleSettings).GetField(use).SetValue(settings, UseMode.Off);
+
+            Assert.DoesNotContain(word, Detailed(uses, wishlisted: true, s: settings));
+            Assert.DoesNotContain(word, Clean(uses, wishlisted: true, s: settings));
+            if (use == "Quests")
+                Assert.DoesNotContain("flexible", Clean(uses, wishlisted: true, s: settings));
+        }
+
+        [Fact]
+        public void NothingToSay()
+        {
+            var settings = new RuleSettings();
+
+            Assert.Null(TooltipText.Clean(ItemUses.None, new Owned(0, 3, 0, 0), false, settings));
+            Assert.Null(TooltipText.Detailed(ItemUses.None, new Owned(0, 3, 0, 0), false, settings));
+            Assert.Equal("STASH 0\nOn wishlist", Clean(ItemUses.None, wishlisted: true));
+            Assert.Equal("STASH 0\nOn wishlist", Detailed(ItemUses.None, wishlisted: true));
+
+            settings.Wishlist = UseMode.Off;
+            settings.Crafts = UseMode.Off;
+            var crafts = new ItemUses { Crafts = new List<CraftUse> { Craft("Item case", 1) } };
+            Assert.Null(TooltipText.Clean(crafts, default, true, settings));
+        }
+
+        [Fact]
+        public void TheGamesOwnWordsCanBePutIn()
+        {
+            var stash = Texts.Stash;
+            var onYou = Texts.OnYou;
+            try
+            {
+                Texts.Stash = "LAGER";
+                Texts.OnYou = "DABEI";
+
+                Assert.Equal("LAGER 1\nDABEI 2\nOn wishlist",
+                    Clean(ItemUses.None, new Owned(0, 1, 0, 2), true));
+            }
+            finally
+            {
+                Texts.Stash = stash;
+                Texts.OnYou = onYou;
+            }
+        }
+    }
+}

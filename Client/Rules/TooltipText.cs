@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace MoreCheckmarks.Rules
+{
+    /// <summary>Writes the tooltip of an item.</summary>
+    public static class TooltipText
+    {
+        /// <summary>How many entries a section or list of the detailed text shows.</summary>
+        private const int MaxEntries = 8;
+
+        /// <summary>How many sources the clean text names.</summary>
+        private const int MaxNamed = 2;
+
+        private const string FirColor = "#dd831a";
+
+        /// <summary>The short tooltip. Null when there is nothing to say.</summary>
+        public static string Clean(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s) =>
+            Write(uses, owned, wishlisted, s, false);
+
+        /// <summary>The tooltip that lists every use. Null when there is nothing to say.</summary>
+        public static string Detailed(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s) =>
+            Write(uses, owned, wishlisted, s, true);
+
+        private static string Write(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s, bool detailed)
+        {
+            // These are new lists, so they can be sorted. The ones in the uses are shared.
+            var now = NeedsOf(uses, NeedTime.Now, s);
+            var later = NeedsOf(uses, NeedTime.Later, s);
+            var flexible = FlexibleOf(uses, s);
+            var crafts = CraftsOf(uses, s);
+            var barters = BartersOf(uses, s);
+            var onWishlist = wishlisted && s.Wishlist != UseMode.Off;
+
+            if (now.Count == 0 && later.Count == 0 && flexible.Count == 0 && crafts.Count == 0 &&
+                barters.Count == 0 && !onWishlist) return null;
+
+            var text = new StringBuilder();
+            AppendOwned(text, Texts.Stash, owned.StashTotal, owned.StashFir);
+            if (owned.OnYouTotal > 0)
+            {
+                text.Append('\n');
+                AppendOwned(text, Texts.OnYou, owned.OnYouTotal, owned.OnYouFir);
+            }
+
+            if (StateRules.AllCovered(uses, owned, s))
+                text.Append('\n').Append(Texts.YouHaveEnough);
+
+            var first = s.WhichWins == WhichWins.HideoutFirst ? NeedSource.Hideout : NeedSource.Quest;
+            now.Sort((a, b) => Compare(a, b, first));
+
+            if (detailed)
+            {
+                later.Sort((a, b) => Compare(a, b, NeedSource.Hideout));
+                flexible.Sort(Compare);
+
+                AppendNeeds(text, Texts.Now, now, s);
+                AppendNeeds(text, Texts.Later, later, s);
+                if (onWishlist) text.Append('\n').Append(Texts.OnWishlist);
+                AppendFlexible(text, flexible, s);
+                AppendCrafts(text, crafts);
+                AppendBarters(text, barters);
+            }
+            else
+            {
+                AppendNowSummary(text, now);
+                AppendLaterSummary(text, later);
+                if (onWishlist) text.Append('\n').Append(Texts.OnWishlist);
+                AppendAlso(text, crafts.Count, barters.Count, flexible.Count);
+            }
+
+            return text.ToString();
+        }
+
+        private static List<Need> NeedsOf(ItemUses uses, NeedTime time, RuleSettings s)
+        {
+            var needs = new List<Need>();
+            if (time == NeedTime.Later && s.LookAhead == LookAhead.NowOnly) return needs;
+
+            foreach (var need in uses.Needs)
+            {
+                if (need.Time == time && StateRules.ModeOf(need.Source, s) != UseMode.Off)
+                    needs.Add(need);
+            }
+
+            return needs;
+        }
+
+        private static List<FlexibleNeed> FlexibleOf(ItemUses uses, RuleSettings s)
+        {
+            var needs = new List<FlexibleNeed>();
+            if (s.Quests == UseMode.Off) return needs;
+
+            foreach (var need in uses.Flexible)
+            {
+                if (need.Time == NeedTime.Now || s.LookAhead == LookAhead.NowAndLater)
+                    needs.Add(need);
+            }
+
+            return needs;
+        }
+
+        private static List<CraftUse> CraftsOf(ItemUses uses, RuleSettings s)
+        {
+            var crafts = new List<CraftUse>();
+            if (s.Crafts == UseMode.Off) return crafts;
+
+            foreach (var craft in uses.Crafts)
+            {
+                if (craft.Available || s.LookAhead == LookAhead.NowAndLater)
+                    crafts.Add(craft);
+            }
+
+            return crafts;
+        }
+
+        private static List<BarterUse> BartersOf(ItemUses uses, RuleSettings s)
+        {
+            var barters = new List<BarterUse>();
+            if (s.Barters == UseMode.Off) return barters;
+
+            foreach (var barter in uses.Barters)
+            {
+                if (barter.Available || s.LookAhead == LookAhead.NowAndLater)
+                    barters.Add(barter);
+            }
+
+            return barters;
+        }
+
+        /// <summary>By source, then how close, then the highest amount, then label.</summary>
+        private static int Compare(Need a, Need b, NeedSource first)
+        {
+            if (a.Source != b.Source) return a.Source == first ? -1 : 1;
+
+            var order = (a.Steps ?? int.MaxValue).CompareTo(b.Steps ?? int.MaxValue);
+            if (order == 0) order = b.Amount.CompareTo(a.Amount);
+            if (order == 0) order = string.CompareOrdinal(a.Label, b.Label);
+            return order != 0 ? order : b.Fir.CompareTo(a.Fir);
+        }
+
+        /// <summary>Now before Later, then the highest amount, then label.</summary>
+        private static int Compare(FlexibleNeed a, FlexibleNeed b)
+        {
+            var order = a.Time.CompareTo(b.Time);
+            if (order == 0) order = b.Amount.CompareTo(a.Amount);
+            if (order == 0) order = string.CompareOrdinal(a.Label, b.Label);
+            return order != 0 ? order : b.Fir.CompareTo(a.Fir);
+        }
+
+        private static void AppendOwned(StringBuilder text, string label, long total, long fir)
+        {
+            text.Append(label).Append(' ').Append(total);
+            if (fir > 0)
+                text.Append("  ").AppendFormat(Texts.OwnedFoundInRaid, Orange(fir));
+        }
+
+        private static string Orange(long amount) => "<color=" + FirColor + ">" + amount + "</color>";
+
+        private static StringBuilder AppendHeading(StringBuilder text, string heading) =>
+            text.Append("\n<b>").Append(heading).Append("</b>");
+
+        private static long Total(List<Need> needs)
+        {
+            long total = 0;
+            foreach (var need in needs)
+                total += need.Amount;
+            return total;
+        }
+
+        /// <summary>The total, and the first sources by name.</summary>
+        private static void AppendNowSummary(StringBuilder text, List<Need> needs)
+        {
+            if (needs.Count == 0) return;
+
+            AppendHeading(text, Texts.Now).Append(' ').Append(Total(needs)).Append("   ");
+            for (var i = 0; i < needs.Count && i < MaxNamed; i++)
+            {
+                if (i > 0) text.Append(", ");
+                text.Append(needs[i].Label);
+            }
+
+            if (needs.Count > MaxNamed)
+                text.Append(", ").AppendFormat(Texts.More, needs.Count - MaxNamed);
+        }
+
+        /// <summary>The total, and how many sources there are.</summary>
+        private static void AppendLaterSummary(StringBuilder text, List<Need> needs)
+        {
+            if (needs.Count == 0) return;
+
+            var upgrades = 0;
+            foreach (var need in needs)
+            {
+                if (need.Source == NeedSource.Hideout)
+                    upgrades++;
+            }
+
+            AppendHeading(text, Texts.Later).Append(' ').Append(Total(needs)).Append("   ");
+            var separator = AppendCount(text, "", upgrades, Texts.OneUpgrade, Texts.Upgrades);
+            AppendCount(text, separator, needs.Count - upgrades, Texts.OneQuest, Texts.Quests);
+        }
+
+        private static void AppendAlso(StringBuilder text, int crafts, int barters, int flexible)
+        {
+            if (crafts == 0 && barters == 0 && flexible == 0) return;
+
+            AppendHeading(text, Texts.Also).Append(": ");
+            var separator = AppendCount(text, "", crafts, Texts.OneCraft, Texts.CraftCount);
+            separator = AppendCount(text, separator, barters, Texts.OneBarter, Texts.BarterCount);
+            AppendCount(text, separator, flexible, Texts.OneFlexibleQuest, Texts.FlexibleQuests);
+        }
+
+        /// <summary>Adds "N things" unless there are none, and returns what goes before the next one.</summary>
+        private static string AppendCount(StringBuilder text, string separator, int count, string one, string many)
+        {
+            if (count == 0) return separator;
+
+            text.Append(separator);
+            if (count == 1)
+                text.Append(one);
+            else
+                text.AppendFormat(many, count);
+            return ", ";
+        }
+
+        private static void AppendNeeds(StringBuilder text, string heading, List<Need> needs, RuleSettings s)
+        {
+            if (needs.Count == 0) return;
+
+            AppendHeading(text, heading).Append(' ').Append(Total(needs));
+            for (var i = 0; i < needs.Count && i < MaxEntries; i++)
+            {
+                var need = needs[i];
+                AppendNeed(text, need.Label, need.Amount, need.Fir, s);
+                if (need.Source == NeedSource.Quest && need.Steps >= 1)
+                    AppendCount(text, ", ", need.Steps.Value, Texts.OneQuestAway, Texts.QuestsAway);
+            }
+
+            AppendMoreLine(text, needs.Count);
+        }
+
+        private static void AppendFlexible(StringBuilder text, List<FlexibleNeed> needs, RuleSettings s)
+        {
+            if (needs.Count == 0) return;
+
+            AppendHeading(text, Texts.AnyOfSeveral);
+            for (var i = 0; i < needs.Count && i < MaxEntries; i++)
+                AppendNeed(text, needs[i].Label, needs[i].Amount, needs[i].Fir, s);
+
+            AppendMoreLine(text, needs.Count);
+        }
+
+        private static void AppendNeed(StringBuilder text, string label, long amount, bool fir, RuleSettings s)
+        {
+            text.Append("\n  ").Append(label).Append(": ");
+            if (fir && s.Fir == FirMode.FollowEachNeed)
+                text.AppendFormat(Texts.NeededFoundInRaid, Orange(amount));
+            else
+                text.Append(amount);
+        }
+
+        private static void AppendMoreLine(StringBuilder text, int count)
+        {
+            if (count > MaxEntries)
+                text.Append("\n  ").AppendFormat(Texts.More, count - MaxEntries);
+        }
+
+        private static void AppendCrafts(StringBuilder text, List<CraftUse> crafts)
+        {
+            if (crafts.Count == 0) return;
+
+            AppendHeading(text, Texts.Crafts).Append(": ");
+            for (var i = 0; i < crafts.Count && i < MaxEntries; i++)
+            {
+                if (i > 0) text.Append(", ");
+                text.Append(crafts[i].ProductLabel).Append(' ').Append(crafts[i].Amount);
+            }
+
+            if (crafts.Count > MaxEntries)
+                text.Append(", ").AppendFormat(Texts.More, crafts.Count - MaxEntries);
+        }
+
+        /// <summary>Lists the barters, with equal ones as one entry.</summary>
+        private static void AppendBarters(StringBuilder text, List<BarterUse> barters)
+        {
+            if (barters.Count == 0) return;
+
+            var labels = new List<string>();
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var barter in barters)
+            {
+                var label = string.Format(Texts.TraderLevel, barter.TraderLabel, barter.Level);
+                if (!counts.TryGetValue(label, out var count))
+                    labels.Add(label);
+                counts[label] = count + 1;
+            }
+
+            AppendHeading(text, Texts.Barters).Append(": ");
+            var hidden = barters.Count;
+            for (var i = 0; i < labels.Count && i < MaxEntries; i++)
+            {
+                var count = counts[labels[i]];
+                hidden -= count;
+                if (i > 0) text.Append(", ");
+                text.Append(labels[i]);
+                if (count > 1) text.Append(' ').AppendFormat(Texts.Times, count);
+            }
+
+            if (hidden > 0)
+                text.Append(", ").AppendFormat(Texts.More, hidden);
+        }
+    }
+}
