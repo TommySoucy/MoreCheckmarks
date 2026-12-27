@@ -8,6 +8,49 @@ namespace MoreCheckmarks.Rules
 
     public enum ObjectiveKind { Handover, Find, Leave, Beacon }
 
+    public enum ItemState { None, Now, Later, Enough }
+
+    public enum MarkStyle { WhenYouNeedIt, WhyThenWhen }
+
+    public enum TooltipMode { Clean, Detailed }
+
+    public enum LookAhead { NowAndLater, NowOnly }
+
+    public enum FirMode { FollowEachNeed, Ignore }
+
+    public enum UseMode { CheckmarkAndTooltip, TooltipOnly, Off }
+
+    public enum WhichWins { QuestsFirst, HideoutFirst, WishlistFirst }
+
+    public enum MarkColor { Now, Later, Enough, Wishlist, Quest, Hideout, Craft, Barter, FoundInRaid }
+
+    public sealed class RuleSettings
+    {
+        public MarkStyle Style = MarkStyle.WhenYouNeedIt;
+        public TooltipMode Tooltip = TooltipMode.Clean;
+        public LookAhead LookAhead = LookAhead.NowAndLater;
+        public FirMode Fir = FirMode.FollowEachNeed;
+        public WhichWins WhichWins = WhichWins.QuestsFirst;
+        public UseMode Quests = UseMode.CheckmarkAndTooltip;
+        public UseMode Hideout = UseMode.CheckmarkAndTooltip;
+        public UseMode Wishlist = UseMode.CheckmarkAndTooltip;
+        public UseMode Crafts = UseMode.TooltipOnly;
+        public UseMode Barters = UseMode.TooltipOnly;
+    }
+
+    /// <summary>How many of one item the player has.</summary>
+    public readonly record struct Owned(long StashFir, long StashTotal, long OnYouFir, long OnYouTotal)
+    {
+        public long Fir => StashFir + OnYouFir;
+        public long Total => StashTotal + OnYouTotal;
+    }
+
+    /// <summary>The checkmark of one item.</summary>
+    public readonly record struct Mark(bool Visible, bool Solid, MarkColor Color)
+    {
+        public static readonly Mark None;
+    }
+
     public sealed class ItemAmount
     {
         public string ItemId;
