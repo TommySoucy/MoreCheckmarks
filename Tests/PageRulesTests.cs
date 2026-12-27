@@ -388,7 +388,7 @@ namespace MoreCheckmarks.Tests
             var tab = setup.Page().Tabs[PageContent.CraftsTab];
 
             Assert.Equal(2, tab.Count);
-            Assert.Equal(new[] { "You can make now", "Later" }, tab.Left.Select(s => s.Title));
+            Assert.Equal(new[] { "Your hideout can make", "Later" }, tab.Left.Select(s => s.Title));
             var card = tab.Left[0].Cards.Single();
             Assert.Equal(("lamp", "1 h 30 min", "Area10 1", "x1"), (card.Title, card.Right, card.Foot, card.Product.Label));
             Assert.Equal(new[] { ("1/2", true), ("tool", true) }, card.Parts.Select(p => (p.Label, p.Short)));
@@ -410,7 +410,7 @@ namespace MoreCheckmarks.Tests
             Assert.Equal(new[] { "Area10 1, after Farming", "Area10 1, not unlocked yet" }, later.Cards.Select(c => c.Foot));
 
             setup.Status["Farming"] = "Success";
-            Assert.Equal("You can make now", setup.Page().Tabs[PageContent.CraftsTab].Left[0].Title);
+            Assert.Equal("Your hideout can make", setup.Page().Tabs[PageContent.CraftsTab].Left[0].Title);
         }
 
         [Fact]

@@ -90,7 +90,7 @@ namespace MoreCheckmarks.Rules
         public const string ShowBefore = "show the {0} quests before it";
         public const string HideBefore = "hide the quests before it";
 
-        public const string CanMake = "You can make now";
+        public const string CanMake = "Your hideout can make";
         public const string OpenToYou = "Open to you";
         public const string NotBuilt = "not built yet";
         public const string After = "after {0}";
