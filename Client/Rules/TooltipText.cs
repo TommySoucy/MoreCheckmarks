@@ -25,10 +25,13 @@ namespace MoreCheckmarks.Rules
 
         private static string Write(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s, bool detailed)
         {
-            // These are new lists, so they can be sorted. The ones in the uses are shared.
-            var now = NeedsOf(uses, NeedTime.Now, s);
-            var later = NeedsOf(uses, NeedTime.Later, s);
-            var flexible = FlexibleOf(uses, s);
+            // Only the detailed text tells needs for found in raid apart from the others of the same source.
+            var byFir = detailed && s.Fir == FirMode.FollowEachNeed;
+
+            // These are new lists and needs, so they can be merged and sorted. The ones in the uses are shared.
+            var now = NeedsOf(uses, NeedTime.Now, byFir, s);
+            var later = NeedsOf(uses, NeedTime.Later, byFir, s);
+            var flexible = FlexibleOf(uses, byFir, s);
             var crafts = CraftsOf(uses, s);
             var barters = BartersOf(uses, s);
             var onWishlist = wishlisted && s.Wishlist != UseMode.Off;
@@ -67,13 +70,14 @@ namespace MoreCheckmarks.Rules
                 AppendNowSummary(text, now);
                 AppendLaterSummary(text, later);
                 if (onWishlist) text.Append('\n').Append(Texts.OnWishlist);
-                AppendAlso(text, crafts.Count, barters.Count, flexible.Count);
+                AppendAlso(text, crafts.Count, barters.Count, CountLabels(flexible));
             }
 
             return text.ToString();
         }
 
-        private static List<Need> NeedsOf(ItemUses uses, NeedTime time, RuleSettings s)
+        /// <summary>The needs of one time, as one entry for each source.</summary>
+        private static List<Need> NeedsOf(ItemUses uses, NeedTime time, bool byFir, RuleSettings s)
         {
             var needs = new List<Need>();
             if (time == NeedTime.Later && s.LookAhead == LookAhead.NowOnly) return needs;
@@ -81,13 +85,39 @@ namespace MoreCheckmarks.Rules
             foreach (var need in uses.Needs)
             {
                 if (need.Time == time && StateRules.ModeOf(need.Source, s) != UseMode.Off)
-                    needs.Add(need);
+                    Merge(needs, need, byFir);
             }
 
             return needs;
         }
 
-        private static List<FlexibleNeed> FlexibleOf(ItemUses uses, RuleSettings s)
+        /// <summary>Adds a copy of a need, or adds its amount to the entry of the same source.</summary>
+        private static void Merge(List<Need> needs, Need need, bool byFir)
+        {
+            foreach (var entry in needs)
+            {
+                if (entry.Source != need.Source || entry.Label != need.Label || (byFir && entry.Fir != need.Fir))
+                    continue;
+
+                entry.Amount += need.Amount;
+                if (need.Steps != null && (entry.Steps == null || need.Steps < entry.Steps))
+                    entry.Steps = need.Steps;
+                return;
+            }
+
+            needs.Add(new Need
+            {
+                Amount = need.Amount,
+                Fir = need.Fir,
+                Time = need.Time,
+                Source = need.Source,
+                Label = need.Label,
+                Steps = need.Steps
+            });
+        }
+
+        /// <summary>The flexible needs, as one entry for each label and time.</summary>
+        private static List<FlexibleNeed> FlexibleOf(ItemUses uses, bool byFir, RuleSettings s)
         {
             var needs = new List<FlexibleNeed>();
             if (s.Quests == UseMode.Off) return needs;
@@ -95,10 +125,38 @@ namespace MoreCheckmarks.Rules
             foreach (var need in uses.Flexible)
             {
                 if (need.Time == NeedTime.Now || s.LookAhead == LookAhead.NowAndLater)
-                    needs.Add(need);
+                    Merge(needs, need, byFir);
             }
 
             return needs;
+        }
+
+        private static void Merge(List<FlexibleNeed> needs, FlexibleNeed need, bool byFir)
+        {
+            foreach (var entry in needs)
+            {
+                if (entry.Time != need.Time || entry.Label != need.Label || (byFir && entry.Fir != need.Fir))
+                    continue;
+
+                entry.Amount += need.Amount;
+                return;
+            }
+
+            needs.Add(new FlexibleNeed
+            {
+                Amount = need.Amount,
+                Fir = need.Fir,
+                Time = need.Time,
+                Label = need.Label
+            });
+        }
+
+        private static int CountLabels(List<FlexibleNeed> needs)
+        {
+            var labels = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var need in needs)
+                labels.Add(need.Label);
+            return labels.Count;
         }
 
         private static List<CraftUse> CraftsOf(ItemUses uses, RuleSettings s)

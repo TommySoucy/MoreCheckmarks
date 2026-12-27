@@ -352,6 +352,85 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
+        public void ASourceWithAndWithoutFirIsNamedOnce()
+        {
+            var uses = Uses(Quest("Shortage", 3, fir: true), Quest("Shortage", 2), Quest("Other", 4));
+            var ignore = new RuleSettings { Fir = FirMode.Ignore };
+
+            // Its amounts together put it first.
+            Assert.Equal("STASH 0\nNow 9   Shortage, Other", Clean(uses));
+            Assert.Equal(Lines(
+                "STASH 0",
+                "Now 9",
+                "  Other: 4",
+                "  Shortage: 3 found in raid",
+                "  Shortage: 2"), Detailed(uses));
+            Assert.Equal("STASH 0\nNow 9\n  Shortage: 5\n  Other: 4", Detailed(uses, s: ignore));
+            // The lists are shared, so their amounts stay.
+            Assert.Equal(new long[] { 3, 2, 4 }, uses.Needs.Select(need => need.Amount));
+        }
+
+        [Fact]
+        public void MoreCountsDifferentSources()
+        {
+            var uses = Uses(Quest("A", 3, fir: true), Quest("A", 2), Quest("B", 2), Quest("C", 1, fir: true),
+                Quest("C", 1));
+
+            Assert.Equal("STASH 0\nNow 9   A, B, +1 more", Clean(uses));
+        }
+
+        [Fact]
+        public void LaterCountsDifferentSources()
+        {
+            var uses = Uses(Hideout("Gym 1", 1, NeedTime.Later), Hideout("Gym 1", 2, NeedTime.Later),
+                Hideout("Stash 2", 3, NeedTime.Later), Quest("Shortage", 1, NeedTime.Later, fir: true),
+                Quest("Shortage", 1, NeedTime.Later));
+
+            Assert.Equal("STASH 0\nLater 8   2 upgrades, 1 quest", Clean(uses));
+        }
+
+        [Fact]
+        public void FlexibleNeedsOfOneQuestAreOneLine()
+        {
+            var uses = new ItemUses
+            {
+                Flexible = new List<FlexibleNeed>
+                {
+                    Flexible("Main story", 5, fir: true), Flexible("Main story", 3, fir: true)
+                }
+            };
+
+            Assert.Equal("STASH 0\nAlso: 1 flexible quest", Clean(uses));
+            Assert.Equal("STASH 0\nAny of several items\n  Main story: 8 found in raid", Detailed(uses));
+            // The list is shared, so its amounts stay.
+            Assert.Equal(new long[] { 5, 3 }, uses.Flexible.Select(need => need.Amount));
+        }
+
+        [Fact]
+        public void FlexibleLinesStayApartByTimeAndFir()
+        {
+            var uses = new ItemUses
+            {
+                Flexible = new List<FlexibleNeed>
+                {
+                    Flexible("Main story", 5, fir: true), Flexible("Main story", 2),
+                    Flexible("Main story", 1, NeedTime.Later)
+                }
+            };
+            var ignore = new RuleSettings { Fir = FirMode.Ignore };
+
+            Assert.Equal("STASH 0\nAlso: 1 flexible quest", Clean(uses));
+            Assert.Equal(Lines(
+                "STASH 0",
+                "Any of several items",
+                "  Main story: 5 found in raid",
+                "  Main story: 2",
+                "  Main story: 1"), Detailed(uses));
+            Assert.Equal("STASH 0\nAny of several items\n  Main story: 7\n  Main story: 1",
+                Detailed(uses, s: ignore));
+        }
+
+        [Fact]
         public void NowOnlyHidesLater()
         {
             var uses = Uses(Hideout("Workbench 2", 5), Hideout("Gym 1", 9, NeedTime.Later));
