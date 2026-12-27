@@ -9,6 +9,9 @@ namespace MoreCheckmarks.Rules
     /// <summary>What the server's needs route sends. Compiled into both the client and the server.</summary>
     public sealed class NeedsPayload
     {
+        /// <summary>False when the server could not collect the needs, so the lists say nothing.</summary>
+        [JsonPropertyName("ready")] public bool Ready { get; set; }
+
         /// <summary>The quests that are not finished and can count.</summary>
         [JsonPropertyName("quests")] public List<PayloadQuest> Quests { get; set; } = new List<PayloadQuest>();
 

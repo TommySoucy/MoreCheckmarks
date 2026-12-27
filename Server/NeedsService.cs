@@ -48,6 +48,7 @@ public class NeedsService(
         AddQuests(payload, profile, english);
         AddCrafts(payload);
         AddBarters(payload, TraderNames(english));
+        payload.Ready = true;
         return payload;
     }
 
@@ -194,7 +195,8 @@ public class NeedsService(
     private void AddGates(PayloadQuest entry, Quest quest, PmcData profile,
         Dictionary<string, QuestStatusEnum> statuses)
     {
-        foreach (var condition in quest.Conditions.AvailableForStart)
+        // A mod's quest may leave the list out.
+        foreach (var condition in quest.Conditions.AvailableForStart ?? [])
         {
             if (condition.ConditionType == "Quest")
             {
@@ -207,8 +209,10 @@ public class NeedsService(
                     }
                 }
             }
-            else if (condition.ConditionType != "Level"
-                     || !questAvailabilityHelper.DoesPlayerLevelFulfilCondition(profile.Info!.Level ?? 1, condition))
+            // Quests whose prestige level is not met never get here, so that condition blocks nothing.
+            else if (condition.ConditionType != "PrestigeLevel"
+                     && (condition.ConditionType != "Level"
+                         || !questAvailabilityHelper.DoesPlayerLevelFulfilCondition(profile.Info!.Level ?? 1, condition)))
             {
                 entry.OtherGate = true;
             }
@@ -217,7 +221,7 @@ public class NeedsService(
 
     private void AddObjectives(PayloadQuest entry, Quest quest)
     {
-        foreach (var condition in quest.Conditions.AvailableForFinish)
+        foreach (var condition in quest.Conditions.AvailableForFinish ?? [])
         {
             if (!ObjectiveKinds.Contains(condition.ConditionType))
             {
@@ -228,7 +232,8 @@ public class NeedsService(
             var items = Targets(condition)
                 .Where(id => templateTable.Items.TryGetValue(id, out var item) && item.Properties?.QuestItem != true)
                 .ToArray();
-            if (items.Length == 0)
+            var amount = (int)Math.Ceiling(condition.Value ?? 0);
+            if (items.Length == 0 || amount <= 0)
             {
                 continue;
             }
@@ -238,7 +243,7 @@ public class NeedsService(
                 Id = condition.Id,
                 Kind = condition.ConditionType,
                 Items = items,
-                Amount = (int)Math.Ceiling(condition.Value ?? 0),
+                Amount = amount,
                 Fir = condition.OnlyFoundInRaid == true
             });
         }
@@ -258,6 +263,7 @@ public class NeedsService(
                     Product = KnownItem(recipe.EndProduct),
                     Area = (int)recipe.AreaType
                 };
+                var totals = new Dictionary<string, double>();
                 foreach (var requirement in recipe.Requirements)
                 {
                     if (requirement.Type == "Area")
@@ -267,14 +273,12 @@ public class NeedsService(
                     else if (requirement.Type is "Item" or "Tool")
                     {
                         // Tools carry no count.
-                        craft.Items.Add(new PayloadItem
-                        {
-                            Id = KnownItem(requirement.TemplateId!.Value),
-                            Amount = requirement.Count ?? 1
-                        });
+                        var id = KnownItem(requirement.TemplateId!.Value);
+                        totals[id] = totals.GetValueOrDefault(id) + (requirement.Count ?? 1);
                     }
                 }
 
+                craft.Items = Items(totals);
                 payload.Crafts.Add(craft);
             }
             catch (Exception ex)
@@ -314,15 +318,29 @@ public class NeedsService(
     private void AddOffers(NeedsPayload payload, string traderId, string traderName, TraderAssort assort)
     {
         var products = new Dictionary<MongoId, MongoId>();
-        foreach (var item in assort.Items)
+        // The lists are live, so copy them before reading.
+        foreach (var item in assort.Items.ToArray())
         {
-            products.TryAdd(item.Id, item.Template);
+            try
+            {
+                products.TryAdd(item.Id, item.Template);
+            }
+            catch (Exception ex)
+            {
+                Skipped("assort item of", traderName, ex);
+            }
         }
 
-        foreach (var (offerId, alternatives) in assort.BarterScheme)
+        foreach (var (offerId, alternatives) in assort.BarterScheme.ToArray())
         {
+            if (alternatives == null)
+            {
+                Skipped($"offer of {traderName}", offerId, new InvalidDataException("no price"));
+                continue;
+            }
+
             // Each way of paying is a barter of its own.
-            foreach (var price in alternatives ?? [])
+            foreach (var price in alternatives.ToArray())
             {
                 try
                 {
@@ -364,11 +382,15 @@ public class NeedsService(
             totals[id] = totals.GetValueOrDefault(id) + (part.Count ?? 0);
         }
 
-        return totals
+        return Items(totals);
+    }
+
+    /// <summary>Whole amounts of the summed-up items. What adds up to nothing is left out.</summary>
+    private static List<PayloadItem> Items(Dictionary<string, double> totals) =>
+        totals
             .Where(total => total.Value > 0)
             .Select(total => new PayloadItem { Id = total.Key, Amount = (int)Math.Ceiling(total.Value) })
             .ToList();
-    }
 
     private string KnownItem(MongoId id) =>
         templateTable.Items.ContainsKey(id) ? id : throw new InvalidDataException($"unknown item {id}");

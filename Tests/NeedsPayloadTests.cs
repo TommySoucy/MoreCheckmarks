@@ -47,7 +47,8 @@ namespace MoreCheckmarks.Tests
                         Items = new List<PayloadItem> { new PayloadItem { Id = "salewa", Amount = 2 } }
                     }
                 },
-                ExcludedQuestIds = new List<string> { "hidden" }
+                ExcludedQuestIds = new List<string> { "hidden" },
+                Ready = true
             };
 
             var copy = NeedsPayload.FromJson(NeedsPayload.ToJson(payload));
@@ -85,6 +86,7 @@ namespace MoreCheckmarks.Tests
             Assert.Equal(2, price.Amount);
 
             Assert.Equal(new[] { "hidden" }, copy.ExcludedQuestIds);
+            Assert.True(copy.Ready);
         }
 
         [Fact]
@@ -92,6 +94,7 @@ namespace MoreCheckmarks.Tests
         {
             var payload = NeedsPayload.FromJson("{}");
 
+            Assert.False(payload.Ready);
             Assert.Empty(payload.Quests);
             Assert.Empty(payload.Crafts);
             Assert.Empty(payload.Barters);
