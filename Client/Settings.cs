@@ -3,6 +3,7 @@ using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Unity.IL2CPP.Configuration;
+using MoreCheckmarks.Game;
 using MoreCheckmarks.Rules;
 using UnityEngine;
 
@@ -48,7 +49,10 @@ namespace MoreCheckmarks
 
         public static bool DebugLog { get; private set; }
 
-        /// <summary>A setting has changed and the values here are up to date.</summary>
+        /// <summary>
+        /// A setting has changed and the values here are up to date. Comes on the thread that set the value, which
+        /// need not be the main thread.
+        /// </summary>
         public static event Action Changed;
 
         public static Color ColorOf(MarkColor c) => Colors[(int)c];
@@ -84,17 +88,19 @@ namespace MoreCheckmarks
                 "\"Clean\" shows the full list only while you hold the details key.");
             _detailsKey = Add(file, Look, "Details key", new KeyboardShortcut(KeyCode.LeftAlt),
                 "Hold this key over any item to see everything it is used for.");
+            if (!IsUsable(_detailsKey.Value)) _detailsKey.Value = (KeyboardShortcut)_detailsKey.DefaultValue;
 
             _lookAhead = Add(file, Counts, "Look ahead", d.LookAhead,
                 "\"Now and later\" also counts quests and hideout levels you cannot work on yet. " +
-                "\"Now only\" leaves them out.");
+                "\"Now only\" leaves them out, and also crafts above the level of your hideout area and barters " +
+                "above your loyalty level with the trader.");
             _fir = Add(file, Counts, "Found in raid", d.Fir,
                 "\"Follow each need\" counts only found-in-raid items where a need asks for them. " +
                 "\"Ignore\" counts every copy.");
 
             _quests = Add(file, Uses, "Quests", d.Quests,
                 "What quests give an item. " +
-                "\"Tooltip only\" lists them without a checkmark or an amber outline.");
+                "\"Tooltip only\" lists them without a checkmark or a \"would do\" outline.");
             _hideout = Add(file, Uses, "Hideout", d.Hideout,
                 "What hideout upgrades give an item. \"Tooltip only\" lists them without a checkmark.");
             _wishlist = Add(file, Uses, "Wishlist", d.Wishlist,
@@ -109,8 +115,10 @@ namespace MoreCheckmarks
             _whichWins = Add(file, Advanced, "Which wins", d.WhichWins,
                 "Which use decides the checkmark of an item with several.", true);
             AddColor(file, MarkColor.Now, "Now colour", 0xFFB52E,
-                "Items you need now, and the outline of items that would do for a quest that takes several.");
-            AddColor(file, MarkColor.Later, "Later colour", 0x93A3B1, "Items you need later.");
+                "Items you need now, with \"When you need it\". In both styles also the \"would do\" outline: " +
+                "items that would do for a quest that takes any of several.");
+            AddColor(file, MarkColor.Later, "Later colour", 0x93A3B1,
+                "Items you need later, with \"When you need it\".");
             AddColor(file, MarkColor.Enough, "Enough colour", 0x5FD35F, "Items you already have enough of.");
             AddColor(file, MarkColor.Wishlist, "Wishlist colour", 0x4FC3FF, "Items on your wishlist.");
             AddColor(file, MarkColor.Quest, "Quest colour", 0xFFD83D,
@@ -138,6 +146,13 @@ namespace MoreCheckmarks
             var value = new Color((rgb >> 16) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
             ColorEntries[(int)color] = Add(file, Advanced, key, value, description, true);
         }
+
+        /// <summary>
+        /// A text in the config file that is no key is read as an empty shortcut. A key that was taken away on
+        /// purpose is read as "None", and stays that way.
+        /// </summary>
+        private static bool IsUsable(KeyboardShortcut key) =>
+            key.Serialize().Length > 0 && Enum.IsDefined(key.MainKey) && key.Modifiers.All(Enum.IsDefined);
 
         /// <summary>The config file also takes a number for a choice, so it can hold one that does not exist.</summary>
         private static T Choice<T>(ConfigEntry<T> entry) where T : struct, Enum =>
@@ -171,7 +186,8 @@ namespace MoreCheckmarks
         {
             Read();
 
-            if (DebugLog)
+            // A colour changes with every step of its slider, and can be seen on the screen.
+            if (DebugLog && e.ChangedSetting.SettingType != typeof(Color))
             {
                 var r = Rules;
                 Plugin.LogSource.LogInfo(
@@ -181,7 +197,20 @@ namespace MoreCheckmarks
                     $"Crafts={r.Crafts}, Barters={r.Barters}");
             }
 
-            Changed?.Invoke();
+            var changed = Changed;
+            if (changed == null) return;
+
+            foreach (var subscriber in changed.GetInvocationList())
+            {
+                try
+                {
+                    ((Action)subscriber)();
+                }
+                catch (Exception ex)
+                {
+                    Tracker.LogOnce("Could not use a changed setting", ex);
+                }
+            }
         }
     }
 }
