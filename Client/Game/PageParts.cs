@@ -72,6 +72,7 @@ namespace MoreCheckmarks.Game
         /// <summary>Makes it as large as its parent, less a margin.</summary>
         public static RectTransform Stretch(RectTransform box, float margin = 0)
         {
+            box.pivot = new Vector2(.5f, .5f); // pictures that are not square lie towards it
             box.anchorMin = Vector2.zero;
             box.anchorMax = Vector2.one;
             box.offsetMin = new Vector2(margin, margin);
@@ -105,6 +106,8 @@ namespace MoreCheckmarks.Game
             var picture = Box(parent, x, y, width, height).gameObject.AddComponent<Image>();
             picture.preserveAspect = true;
             picture.raycastTarget = false;
+            picture.rectTransform.pivot = new Vector2(.5f, .5f);
+            picture.rectTransform.anchoredPosition = new Vector2(x + width / 2, -y - height / 2);
             return picture;
         }
 
