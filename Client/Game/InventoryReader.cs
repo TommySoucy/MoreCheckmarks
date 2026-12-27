@@ -7,7 +7,7 @@ namespace MoreCheckmarks.Game
     /// <summary>Counts what the player has. Runs often, so it uses the same list every time.</summary>
     internal static class InventoryReader
     {
-        private const EPlayerItems AtHome =
+        internal const EPlayerItems AtHome =
             EPlayerItems.Stash | EPlayerItems.HideoutStashes | EPlayerItems.SortingTable;
 
         private static GameList _items;

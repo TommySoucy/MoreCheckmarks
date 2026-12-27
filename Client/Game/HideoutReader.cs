@@ -37,7 +37,7 @@ namespace MoreCheckmarks.Game
             return true;
         }
 
-        private static void Read(AreaData area, List<HideoutLevelInput> levels, Dictionary<int, int> areaLevels)
+        internal static void Read(AreaData area, List<HideoutLevelInput> levels, Dictionary<int, int> areaLevels)
         {
             var template = area.Template;
             var current = area.CurrentLevel;

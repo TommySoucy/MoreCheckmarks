@@ -28,7 +28,7 @@ namespace MoreCheckmarks.Game
             }
         }
 
-        private static KnownQuest Read(Quest quest, string id)
+        internal static KnownQuest Read(Quest quest, string id)
         {
             var template = quest.Template;
             var known = new KnownQuest

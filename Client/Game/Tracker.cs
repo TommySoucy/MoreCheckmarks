@@ -22,6 +22,9 @@ namespace MoreCheckmarks.Game
 
         private const long LookEvery = 500;
 
+        /// <summary>How long the first use may take in one frame. A single step can take a few more.</summary>
+        private static readonly long FirstUsePerFrame = Stopwatch.Frequency * 4 / 1000;
+
         public Tracker(IntPtr pointer) : base(pointer)
         {
         }
@@ -74,6 +77,10 @@ namespace MoreCheckmarks.Game
         private static int _workedIn = -1;
         private static bool _working;
 
+        /// <summary>Under way at the first menu of a game start. Nothing is read for real before it is over.</summary>
+        private static SpreadWork _firstUse;
+        private static bool _firstUseDone;
+
         private static readonly HashSet<string> Said = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>Quests, the hideout or what the server said changed.</summary>
@@ -110,7 +117,7 @@ namespace MoreCheckmarks.Game
             try
             {
                 var changed = needs && Rebuild(now);
-                if (needs) CountWork.Mark("needs");
+                if (changed) CountWork.Mark("needs");
                 if (CountWork.IsDue(now)) changed |= Recount(now);
                 if (changed) RaiseUpdated();
             }
@@ -129,6 +136,8 @@ namespace MoreCheckmarks.Game
         {
             try
             {
+                if (_firstUse != null) ContinueFirstUse();
+
                 var now = Environment.TickCount64;
                 if (now >= _nextLook)
                 {
@@ -146,6 +155,22 @@ namespace MoreCheckmarks.Game
             }
         }
 
+        private static void ContinueFirstUse()
+        {
+            try
+            {
+                if (!_firstUse.Continue()) return;
+            }
+            catch (Exception e)
+            {
+                LogOnce("Could not read everything once before", e);
+            }
+
+            _firstUse = null;
+            _firstUseDone = true;
+            LookSoon();
+        }
+
         // ---- Noticing where the player is
 
         private static void Look()
@@ -158,6 +183,8 @@ namespace MoreCheckmarks.Game
                 LookAtMenu(menu);
                 return;
             }
+
+            _firstUse = null; // what it reads belongs to that menu
 
             var world = Singleton<GameWorld>.Instantiated ? Singleton<GameWorld>.Instance : null;
             var player = world ? world.MainPlayer : null;
@@ -173,6 +200,13 @@ namespace MoreCheckmarks.Game
             var quests = menu.QuestController;
             var inventory = menu.InventoryController;
             if (profile == null || quests?.Quests == null || inventory?.Inventory == null) return;
+
+            if (!_firstUseDone)
+            {
+                _firstUse ??= new SpreadWork(FirstUse.Steps(profile, quests, inventory), FirstUsePerFrame,
+                    Stopwatch.GetTimestamp);
+                return;
+            }
 
             // The areas are made again each time the menu prepares a profile.
             var hideout = Singleton<HideoutRepresentation>.Instance;
@@ -194,6 +228,7 @@ namespace MoreCheckmarks.Game
                 GameHooks.Listen(inventory);
                 GameHooks.Listen(profile);
                 if (area != null) GameHooks.Listen(hideout);
+                GameHooks.ListenToLanguage();
             });
         }
 
@@ -338,13 +373,33 @@ namespace MoreCheckmarks.Game
         {
             var start = Stopwatch.GetTimestamp();
             var payload = answer.Payload;
-            _server = new ServerQuests(payload.Quests, payload.ExcludedQuestIds, GameItems.QuestName,
-                GameItems.IsUsable);
+            if (payload.Crafts == null || payload.Barters == null)
+                throw new InvalidOperationException("The crafts or barters are missing.");
+
+            _server = QuestsOf(payload); // fails when one of its lists is missing, so it comes before the next line
             _payload = payload;
             NeedsDue("server answer");
             Debug($"Request {answer.Number}: {payload.Quests.Count} quests, {payload.Crafts.Count} crafts, " +
                   $"{payload.Barters.Count} barters, {payload.ExcludedQuestIds.Count} excluded, " +
                   $"{Stopwatch.GetElapsedTime(start).TotalMilliseconds:0.00} ms");
+        }
+
+        private static ServerQuests QuestsOf(NeedsPayload payload) => new ServerQuests(payload.Quests,
+            payload.ExcludedQuestIds, GameItems.QuestName, GameItems.IsUsable);
+
+        /// <summary>Every name that was read is in the old language.</summary>
+        public static void LanguageChanged()
+        {
+            try
+            {
+                GameItems.Forget();
+                _server = QuestsOf(_payload);
+                NeedsDue("language");
+            }
+            catch (Exception e)
+            {
+                LogOnce("Could not take over the new language", e);
+            }
         }
 
         // ---- The work
@@ -359,7 +414,7 @@ namespace MoreCheckmarks.Game
                 if (_place == Place.Menu)
                 {
                     HideoutReader.Read(Levels, AreaLevels);
-                    ReadTraders(_profile);
+                    ReadTraders(_profile, Traders);
                     var known = NewKnown();
                     QuestReader.Read(_quests, known);
                     _known = known;
@@ -398,16 +453,16 @@ namespace MoreCheckmarks.Game
         private static Dictionary<string, KnownQuest> NewKnown() =>
             new Dictionary<string, KnownQuest>(StringComparer.Ordinal);
 
-        private static void ReadTraders(Profile profile)
+        internal static void ReadTraders(Profile profile, Dictionary<string, TraderState> traders)
         {
-            Traders.Clear();
+            traders.Clear();
             foreach (var trader in profile.TradersInfo)
             {
                 try
                 {
                     var info = trader.Value;
                     if (info != null)
-                        Traders[info.Id] = new TraderState(info.LoyaltyLevel, info.Unlocked, info.Disabled);
+                        traders[info.Id] = new TraderState(info.LoyaltyLevel, info.Unlocked, info.Disabled);
                 }
                 catch (Exception e)
                 {

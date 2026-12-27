@@ -57,6 +57,9 @@ namespace MoreCheckmarks.Game
             Make<Il2CppSystem.Action<RefreshItemEventArgs>>(
                 (Action<RefreshItemEventArgs>)(_ => Tracker.CountsDue("item changed")));
 
+        private static readonly Il2CppSystem.Action Language =
+            Make<Il2CppSystem.Action>((Action)Tracker.LanguageChanged);
+
         private static T Make<T>(Delegate handler) where T : Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase =>
             DelegateSupport.ConvertDelegate<T>(handler);
 
@@ -109,6 +112,19 @@ namespace MoreCheckmarks.Game
                 p => p.remove_OnTraderLoyaltyChanged(TraderLevel));
             Add(() => profile.Skills, s => s.add_OnSkillLevelChanged(SkillLevel),
                 s => s.remove_OnSkillLevelChanged(SkillLevel));
+        }
+
+        public static void ListenToLanguage()
+        {
+            try
+            {
+                var undo = LocalizationManager.Instance.AddLocaleUpdateListener(Language);
+                Undo.Add(() => undo.Invoke());
+            }
+            catch (Exception e)
+            {
+                Tracker.LogOnce("Could not listen to the language", e);
+            }
         }
 
         public static void StopListening()
