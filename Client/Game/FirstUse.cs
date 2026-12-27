@@ -34,7 +34,8 @@ namespace MoreCheckmarks.Game
         }
 
         /// <summary>
-        /// A part that fails only costs time later. So it is no error, and must not use up the text of a real one.
+        /// A part that fails here only costs time later, so it is no error. The readers still report on their own what
+        /// they cannot read.
         /// </summary>
         private static IEnumerable InTurn(IEnumerable<IEnumerable> parts) =>
             SpreadWork.InTurn(parts, e => Tracker.Debug($"First use: left something out: {e}"));
