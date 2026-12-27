@@ -35,6 +35,7 @@ namespace MoreCheckmarks
             Enable(new ItemTooltipPatch());
             Enable(new TraderItemTooltipPatch());
             Enable(new OwnItemTooltipPatch());
+            Enable(new LootActionPatch());
 
             LogSource.LogInfo($"{Name} {PluginInfo.Version} loaded");
         }
