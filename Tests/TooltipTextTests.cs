@@ -407,7 +407,7 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
-        public void FlexibleLinesStayApartByTimeAndFir()
+        public void FlexibleLinesStayApartOnlyByFir()
         {
             var uses = new ItemUses
             {
@@ -424,10 +424,73 @@ namespace MoreCheckmarks.Tests
                 "STASH 0",
                 "Any of several items",
                 "  Main story: 5 found in raid",
-                "  Main story: 2",
-                "  Main story: 1"), Detailed(uses));
-            Assert.Equal("STASH 0\nAny of several items\n  Main story: 7\n  Main story: 1",
-                Detailed(uses, s: ignore));
+                "  Main story: 3"), Detailed(uses));
+            Assert.Equal("STASH 0\nAny of several items\n  Main story: 8", Detailed(uses, s: ignore));
+        }
+
+        [Fact]
+        public void AMergedFlexibleLineSortsByItsEarliestTime()
+        {
+            var uses = new ItemUses
+            {
+                Flexible = new List<FlexibleNeed>
+                {
+                    Flexible("A", 1, NeedTime.Later), Flexible("B", 5), Flexible("C", 9, NeedTime.Later),
+                    Flexible("A", 1)
+                }
+            };
+
+            Assert.Equal("STASH 0\nAny of several items\n  B: 5\n  A: 2\n  C: 9", Detailed(uses));
+        }
+
+        [Fact]
+        public void EqualCraftsMergeBeforeTheLimit()
+        {
+            var uses = new ItemUses();
+            uses.Crafts.Add(Craft("Magazine case", 4));
+            uses.Crafts.Add(Craft("Magazine case", 5));
+            uses.Crafts.Add(Craft("Magazine case", 4));
+            for (var i = 3; i <= 9; i++)
+                uses.Crafts.Add(Craft("Case " + i, 1));
+            uses.Crafts.Add(Craft("Case 9", 1));
+
+            Assert.Equal(
+                "STASH 0\nCrafts: Magazine case 4 x2, Magazine case 5, Case 3 1, Case 4 1, Case 5 1, Case 6 1, " +
+                "Case 7 1, Case 8 1, +2 more", Detailed(uses));
+            Assert.Equal("STASH 0\nAlso: 11 crafts", Clean(uses));
+        }
+
+        [Fact]
+        public void UnnamedCraftsAndBartersAreOnlyCounted()
+        {
+            var uses = new ItemUses();
+            uses.Crafts.Add(Craft(null, 1));
+            uses.Crafts.Add(Craft("Item case", 2));
+            uses.Crafts.Add(Craft("", 3));
+            uses.Barters.Add(Barter("", 1));
+            uses.Barters.Add(Barter(null, 2));
+
+            Assert.Equal("STASH 0\nCrafts: Item case 2, +2 more\nBarters: +2 more", Detailed(uses));
+            Assert.Equal("STASH 0\nAlso: 3 crafts, 2 barters", Clean(uses));
+        }
+
+        [Fact]
+        public void NamesCannotOpenATag()
+        {
+            var uses = Uses(Quest("<i>Mod", 1), Hideout("<Later", 1, NeedTime.Later));
+            uses.Flexible.Add(Flexible("<Any", 1));
+            uses.Crafts.Add(Craft("<Case", 2));
+            uses.Barters.Add(Barter("<Trader", 1));
+
+            var clean = TooltipText.Clean(uses, default, false, new RuleSettings());
+            var detailed = TooltipText.Detailed(uses, default, false, new RuleSettings());
+
+            Assert.Contains("\u2039i>Mod", clean);
+            foreach (var name in new[] { "i>Mod", "Later", "Any", "Case", "Trader" })
+            {
+                Assert.Contains("\u2039" + name, detailed);
+                Assert.DoesNotContain("<" + name, detailed);
+            }
         }
 
         [Fact]
@@ -478,8 +541,12 @@ namespace MoreCheckmarks.Tests
 
             Assert.DoesNotContain(word, Detailed(uses, wishlisted: true, s: settings));
             Assert.DoesNotContain(word, Clean(uses, wishlisted: true, s: settings));
-            if (use == "Quests")
-                Assert.DoesNotContain("flexible", Clean(uses, wishlisted: true, s: settings));
+            var counted = use == "Quests" ? "flexible"
+                : use == "Crafts" ? "craft"
+                : use == "Barters" ? "barter"
+                : null;
+            if (counted != null)
+                Assert.DoesNotContain(counted, Clean(uses, wishlisted: true, s: settings));
         }
 
         [Fact]

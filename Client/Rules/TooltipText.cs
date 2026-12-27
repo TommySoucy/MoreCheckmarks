@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace MoreCheckmarks.Rules
@@ -32,12 +33,12 @@ namespace MoreCheckmarks.Rules
             var now = NeedsOf(uses, NeedTime.Now, byFir, s);
             var later = NeedsOf(uses, NeedTime.Later, byFir, s);
             var flexible = FlexibleOf(uses, byFir, s);
-            var crafts = CraftsOf(uses, s);
-            var barters = BartersOf(uses, s);
+            var crafts = CraftsOf(uses, s).Count();
+            var barters = BartersOf(uses, s).Count();
             var onWishlist = wishlisted && s.Wishlist != UseMode.Off;
 
-            if (now.Count == 0 && later.Count == 0 && flexible.Count == 0 && crafts.Count == 0 &&
-                barters.Count == 0 && !onWishlist) return null;
+            if (now.Count == 0 && later.Count == 0 && flexible.Count == 0 && crafts == 0 &&
+                barters == 0 && !onWishlist) return null;
 
             var text = new StringBuilder();
             AppendOwned(text, Texts.Stash, owned.StashTotal, owned.StashFir);
@@ -62,15 +63,16 @@ namespace MoreCheckmarks.Rules
                 AppendNeeds(text, Texts.Later, later, s);
                 if (onWishlist) text.Append('\n').Append(Texts.OnWishlist);
                 AppendFlexible(text, flexible, s);
-                AppendCrafts(text, crafts);
-                AppendBarters(text, barters);
+                AppendOffers(text, Texts.Crafts, CraftsOf(uses, s), (product, amount) => product + " " + amount);
+                AppendOffers(text, Texts.Barters, BartersOf(uses, s),
+                    (trader, level) => string.Format(Texts.TraderLevel, trader, level));
             }
             else
             {
                 AppendNowSummary(text, now);
                 AppendLaterSummary(text, later);
                 if (onWishlist) text.Append('\n').Append(Texts.OnWishlist);
-                AppendAlso(text, crafts.Count, barters.Count, CountLabels(flexible));
+                AppendAlso(text, crafts, barters, CountLabels(flexible));
             }
 
             return text.ToString();
@@ -116,7 +118,7 @@ namespace MoreCheckmarks.Rules
             });
         }
 
-        /// <summary>The flexible needs, as one entry for each label and time.</summary>
+        /// <summary>The flexible needs, as one entry for each label.</summary>
         private static List<FlexibleNeed> FlexibleOf(ItemUses uses, bool byFir, RuleSettings s)
         {
             var needs = new List<FlexibleNeed>();
@@ -135,10 +137,11 @@ namespace MoreCheckmarks.Rules
         {
             foreach (var entry in needs)
             {
-                if (entry.Time != need.Time || entry.Label != need.Label || (byFir && entry.Fir != need.Fir))
-                    continue;
+                if (entry.Label != need.Label || (byFir && entry.Fir != need.Fir)) continue;
 
                 entry.Amount += need.Amount;
+                if (need.Time < entry.Time)
+                    entry.Time = need.Time;
                 return;
             }
 
@@ -159,32 +162,28 @@ namespace MoreCheckmarks.Rules
             return labels.Count;
         }
 
-        private static List<CraftUse> CraftsOf(ItemUses uses, RuleSettings s)
+        /// <summary>The product and amount of each recipe to show.</summary>
+        private static IEnumerable<(string Name, int Number)> CraftsOf(ItemUses uses, RuleSettings s)
         {
-            var crafts = new List<CraftUse>();
-            if (s.Crafts == UseMode.Off) return crafts;
+            if (s.Crafts == UseMode.Off) yield break;
 
             foreach (var craft in uses.Crafts)
             {
                 if (craft.Available || s.LookAhead == LookAhead.NowAndLater)
-                    crafts.Add(craft);
+                    yield return (craft.ProductLabel, craft.Amount);
             }
-
-            return crafts;
         }
 
-        private static List<BarterUse> BartersOf(ItemUses uses, RuleSettings s)
+        /// <summary>The trader and loyalty level of each barter to show.</summary>
+        private static IEnumerable<(string Name, int Number)> BartersOf(ItemUses uses, RuleSettings s)
         {
-            var barters = new List<BarterUse>();
-            if (s.Barters == UseMode.Off) return barters;
+            if (s.Barters == UseMode.Off) yield break;
 
             foreach (var barter in uses.Barters)
             {
                 if (barter.Available || s.LookAhead == LookAhead.NowAndLater)
-                    barters.Add(barter);
+                    yield return (barter.TraderLabel, barter.Level);
             }
-
-            return barters;
         }
 
         /// <summary>By source, then how close, then the highest amount, then label.</summary>
@@ -214,6 +213,9 @@ namespace MoreCheckmarks.Rules
                 text.Append("  ").AppendFormat(Texts.OwnedFoundInRaid, Orange(fir));
         }
 
+        /// <summary>A name from the game or a mod, which must not be read as a tag.</summary>
+        private static string Safe(string name) => name?.Replace('<', '\u2039');
+
         private static string Orange(long amount) => "<color=" + FirColor + ">" + amount + "</color>";
 
         private static StringBuilder AppendHeading(StringBuilder text, string heading) =>
@@ -236,7 +238,7 @@ namespace MoreCheckmarks.Rules
             for (var i = 0; i < needs.Count && i < MaxNamed; i++)
             {
                 if (i > 0) text.Append(", ");
-                text.Append(needs[i].Label);
+                text.Append(Safe(needs[i].Label));
             }
 
             if (needs.Count > MaxNamed)
@@ -312,7 +314,7 @@ namespace MoreCheckmarks.Rules
 
         private static void AppendNeed(StringBuilder text, string label, long amount, bool fir, RuleSettings s)
         {
-            text.Append("\n  ").Append(label).Append(": ");
+            text.Append("\n  ").Append(Safe(label)).Append(": ");
             if (fir && s.Fir == FirMode.FollowEachNeed)
                 text.AppendFormat(Texts.NeededFoundInRaid, Orange(amount));
             else
@@ -325,49 +327,40 @@ namespace MoreCheckmarks.Rules
                 text.Append("\n  ").AppendFormat(Texts.More, count - MaxEntries);
         }
 
-        private static void AppendCrafts(StringBuilder text, List<CraftUse> crafts)
+        /// <summary>
+        /// Lists crafts or barters, with equal ones as one entry. Those without a name are only counted.
+        /// </summary>
+        private static void AppendOffers(StringBuilder text, string heading,
+            IEnumerable<(string Name, int Number)> offers, Func<string, int, string> format)
         {
-            if (crafts.Count == 0) return;
-
-            AppendHeading(text, Texts.Crafts).Append(": ");
-            for (var i = 0; i < crafts.Count && i < MaxEntries; i++)
+            var entries = new List<(string Name, int Number)>();
+            var counts = new Dictionary<(string Name, int Number), int>();
+            var hidden = 0;
+            foreach (var offer in offers)
             {
-                if (i > 0) text.Append(", ");
-                text.Append(crafts[i].ProductLabel).Append(' ').Append(crafts[i].Amount);
+                hidden++;
+                if (string.IsNullOrEmpty(offer.Name)) continue;
+
+                if (!counts.TryGetValue(offer, out var count))
+                    entries.Add(offer);
+                counts[offer] = count + 1;
             }
 
-            if (crafts.Count > MaxEntries)
-                text.Append(", ").AppendFormat(Texts.More, crafts.Count - MaxEntries);
-        }
+            if (hidden == 0) return;
 
-        /// <summary>Lists the barters, with equal ones as one entry.</summary>
-        private static void AppendBarters(StringBuilder text, List<BarterUse> barters)
-        {
-            if (barters.Count == 0) return;
-
-            var labels = new List<string>();
-            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var barter in barters)
+            AppendHeading(text, heading).Append(": ");
+            var separator = "";
+            for (var i = 0; i < entries.Count && i < MaxEntries; i++)
             {
-                var label = string.Format(Texts.TraderLevel, barter.TraderLabel, barter.Level);
-                if (!counts.TryGetValue(label, out var count))
-                    labels.Add(label);
-                counts[label] = count + 1;
-            }
-
-            AppendHeading(text, Texts.Barters).Append(": ");
-            var hidden = barters.Count;
-            for (var i = 0; i < labels.Count && i < MaxEntries; i++)
-            {
-                var count = counts[labels[i]];
+                var count = counts[entries[i]];
                 hidden -= count;
-                if (i > 0) text.Append(", ");
-                text.Append(labels[i]);
+                text.Append(separator).Append(format(Safe(entries[i].Name), entries[i].Number));
                 if (count > 1) text.Append(' ').AppendFormat(Texts.Times, count);
+                separator = ", ";
             }
 
             if (hidden > 0)
-                text.Append(", ").AppendFormat(Texts.More, hidden);
+                text.Append(separator).AppendFormat(Texts.More, hidden);
         }
     }
 }
