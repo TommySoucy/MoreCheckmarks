@@ -105,6 +105,9 @@ namespace MoreCheckmarks.Rules
         public List<ObjectiveInput> Objectives;
         public List<string> Prerequisites;
         public bool OtherGate;
+
+        /// <summary>Those of the prerequisites that have to fail.</summary>
+        public List<string> HaveToFail = new List<string>();
         public List<string> ExclusiveWith;
     }
 

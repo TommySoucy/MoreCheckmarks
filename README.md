@@ -91,6 +91,7 @@ Click any item to open its page. The names at the top lead back, and so do Backs
 - The page always shows later needs, and all uses, whatever the settings for checkmarks and tooltips are.
 - "Needs 3 more quests for Mechanic": many quests open after enough other quests of the same trader, no matter which.
 - An item you have not examined yet has no page.
+- Weapon assembly quests are not listed. When an accepted one asks for the weapon you look at, the top says so.
 - Barters for dogtags show how many are needed, not how many of yours have the level for it.
 
 ---
@@ -199,7 +200,6 @@ Original mod by **TommySoucy**. SPT 4.0 port and new features by TommySoucy & Be
 ### v4.1.0
 
 - New: the item page. Press J on an item, or choose "Details" in its menu, to see everything it is needed for, its crafts and barters, and how to get it.
-- A quest that opens only when another quest fails no longer counts that quest as a step on the way.
 
 ### v4.0.0
 

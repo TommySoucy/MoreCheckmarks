@@ -48,14 +48,16 @@ namespace MoreCheckmarks.Rules
         public const string Details = "Details";
         public const string Close = "Close (Esc)";
         public const string KeepThem = "Keep them: {0} more needed now";
+        public const string GetThem = "{0} needed now, and you have none";
         public const string EnoughForNow = "Enough for now, {0} more needed later";
         public const string OnlyLater = "Not needed now, {0} more needed later";
-        public const string WouldDo = "Would do for a quest that takes any of several";
+        public const string WouldDoNow = "Would do for a current quest that takes any of several";
+        public const string WouldDoLater = "Would do for a later quest that takes any of several";
         public const string WeaponAsked = "An accepted quest asks for this weapon";
         public const string NotNeeded = "No quest or hideout level needs it";
         public const string NeededNow = "Needed now";
         public const string WithLater = "With everything later";
-        public const string Of = "{0} of {1}";
+        public const string Of = "{0:N0} of {1:N0}";
 
         public const string NeededFor = "Needed for";
         public const string HowToGet = "How to get it";
@@ -96,6 +98,8 @@ namespace MoreCheckmarks.Rules
         public const string After = "after {0}";
         public const string NotUnlocked = "not unlocked yet";
         public const string TraderLocked = "trader not unlocked yet";
+        public const string WithoutParts = "without parts";
+        public const string WithParts = "with {0} parts";
         public const string YouHaveLevel = "you have LL{0}";
         public const string Tool = "tool";
         public const string Dogtags = "dogtags level {0}+";

@@ -283,6 +283,13 @@ namespace MoreCheckmarks.Game
         public string Cut => _title.isTextTruncated ? _foot.isTextTruncated ? Card.Title + "\n" + Card.Foot : Card.Title :
             _foot.isTextTruncated ? Card.Foot : null;
 
+        /// <summary>How large the squares of a card can be.</summary>
+        public static float SizeFor(PageCard card, float width, float cell)
+        {
+            var count = card.Parts.Count + 1;
+            return Mathf.Floor(Mathf.Min(cell, (width - 2 * Edge - Arrow - count * Gap) / count));
+        }
+
         public static float HeightFor(float cell) => 13 + 26 + 9 + cell + 8 + 22 + 12;
 
         public PageCardView(Transform parent, Action<string> open)
@@ -312,7 +319,7 @@ namespace MoreCheckmarks.Game
 
             // Recipes with many parts get smaller squares, so that every card has one row.
             var count = card.Parts.Count + 1;
-            var size = Mathf.Floor(Mathf.Min(cell, (inner - Arrow - count * Gap) / count));
+            var size = SizeFor(card, width, cell);
             var top = (cell - size) / 2;
             PageParts.Place(_row, Edge, 48, inner, cell);
             _veil.SetActive(!card.Open);

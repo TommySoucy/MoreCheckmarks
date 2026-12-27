@@ -98,6 +98,11 @@ namespace MoreCheckmarks.Rules
         [JsonPropertyName("trader")] public string TraderId { get; set; }
         [JsonPropertyName("level")] public int Level { get; set; }
         [JsonPropertyName("product")] public string Product { get; set; }
+
+        /// <summary>How many parts are in it, for weapons and armour.</summary>
+        [JsonPropertyName("parts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Parts { get; set; }
+
         [JsonPropertyName("price")] public List<DetailsItem> Price { get; set; } = new List<DetailsItem>();
     }
 

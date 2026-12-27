@@ -198,13 +198,7 @@ public class NeedsService(
         // A mod's quest may leave the list out.
         foreach (var condition in quest.Conditions.AvailableForStart ?? [])
         {
-            if (condition.ConditionType == "Quest" && HasToFail(condition))
-            {
-                // Doing that quest is what closes this one, so it is not a step on the way.
-                entry.OtherGate |= Targets(condition)
-                    .Exists(target => !condition.Status!.Contains(statuses.GetValueOrDefault(target, QuestStatusEnum.Locked)));
-            }
-            else if (condition.ConditionType == "Quest")
+            if (condition.ConditionType == "Quest")
             {
                 foreach (var target in Targets(condition))
                 {
@@ -212,6 +206,7 @@ public class NeedsService(
                     if (condition.Status?.Contains(status) != true && !entry.Prerequisites.Contains(target))
                     {
                         entry.Prerequisites.Add(target);
+                        if (HasToFail(condition)) entry.HaveToFail.Add(target);
                     }
                 }
             }

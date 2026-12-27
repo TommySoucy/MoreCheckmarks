@@ -10,6 +10,7 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace MoreCheckmarks;
@@ -28,7 +29,8 @@ public class DetailsService(
     SharedAssortUnlockHelper sharedAssortUnlockHelper,
     TradersTable tradersTable,
     HideoutTable hideoutTable,
-    TemplateTable templateTable)
+    TemplateTable templateTable,
+    QuestConfig questConfig)
 {
     private const string Started = "Started";
     private const string Success = "Success";
@@ -98,6 +100,14 @@ public class DetailsService(
             }
         }
 
+        // Conditions that the game's data does not have. SPT holds these quests back itself.
+        if (questConfig.HiddenVariableGates.TryGetValue(quest.Id, out var hidden))
+        {
+            if (hidden.Level is { } level) details.Gates.Add(new Gate { Kind = Gate.PlayerLevel, Value = level });
+            if (hidden is { Trader: { } trader, Loyalty: { } loyalty })
+                details.Gates.Add(new Gate { Kind = Gate.Loyalty, Target = trader, Value = loyalty });
+        }
+
         return details;
     }
 
@@ -133,6 +143,7 @@ public class DetailsService(
 
     private void AddRewards(DetailsPayload payload, Quest quest, PmcData profile)
     {
+        var bonus = MoneyBonus(profile);
         foreach (var moment in new[] { Started, Success })
         {
             if (quest.Rewards == null || !quest.Rewards.TryGetValue(moment, out var rewards)) continue;
@@ -150,7 +161,9 @@ public class DetailsService(
                     if (item.ParentId != null && ids.Contains(item.ParentId)) continue;
 
                     var id = needsService.KnownItem(item.Template);
-                    totals[id] = totals.GetValueOrDefault(id) + (item.Upd?.StackObjectsCount ?? 1);
+                    var amount = item.Upd?.StackObjectsCount ?? 1;
+                    totals[id] = totals.GetValueOrDefault(id) +
+                                 (NeedsService.IsMoney(item.Template) ? Math.Round(amount * bonus) : amount);
                 }
             }
 
@@ -162,6 +175,14 @@ public class DetailsService(
                 });
             }
         }
+    }
+
+    /// <summary>What the hideout adds to money from quests. As the server works it out (QuestRewardHelper).</summary>
+    private static double MoneyBonus(PmcData profile)
+    {
+        var percent = profile.Bonuses?.Where(bonus => bonus.Type == BonusType.QuestMoneyReward).Sum(bonus => bonus.Value ?? 0) ?? 0;
+        var skill = profile.GetSkillFromProfile(SkillTypes.HideoutManagement)?.Progress ?? 0;
+        return percent <= 0 ? 1 : 1 + percent / 100 * (1 + skill / 10000);
     }
 
     /// <summary>The quest that unlocks each recipe, from all quests, also those that never count.</summary>
@@ -270,6 +291,10 @@ public class DetailsService(
         foreach (var (traderId, assort) in needsService.Assorts())
         {
             var links = traderId == Traders.FENCE ? null : tradersTable[traderId]?.QuestAssort;
+            var children = assort.Items.ToArray().Where(item => item?.ParentId != null).ToLookup(item => item.ParentId!);
+            int PartsOf(string id, int depth = 0) =>
+                depth > 20 ? 0 : children[id].Sum(item => (item.SlotId == "cartridges" ? 0 : 1) + PartsOf(item.Id, depth + 1));
+
             foreach (var offer in needsService.OffersOf(traderId, assort))
             {
                 try
@@ -280,7 +305,8 @@ public class DetailsService(
 
                     var details = new DetailsOffer
                     {
-                        TraderId = traderId, Level = offer.Level, Product = needsService.ProductOf(offer)
+                        TraderId = traderId, Level = offer.Level, Product = needsService.ProductOf(offer),
+                        Parts = PartsOf(offer.Id)
                     };
                     foreach (var parts in offer.Price.GroupBy(part => (part.Template, part.Side, part.Level)))
                     {

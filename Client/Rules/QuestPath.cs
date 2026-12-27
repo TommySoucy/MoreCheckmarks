@@ -36,6 +36,7 @@ namespace MoreCheckmarks.Rules
 
                 foreach (var prerequisite in quest.Prerequisites)
                 {
+                    if (quest.HaveToFail.Contains(prerequisite)) continue;
                     if (prerequisite == null || !unfinished.ContainsKey(prerequisite) || !seen.Add(prerequisite)) continue;
 
                     Visit(prerequisite);
@@ -105,7 +106,7 @@ namespace MoreCheckmarks.Rules
                 if (details.TraderId != null && world.Traders.TryGetValue(details.TraderId, out var trader) && !trader.Unlocked)
                     reasons.Add(new Gate { Kind = Gate.Unlock, Target = details.TraderId }, world);
             }
-            else if (quest.OtherGate)
+            else if (quest.OtherGate || quest.HaveToFail.Count > 0)
             {
                 // Without the answer of the server, all that is known is that something blocks it.
                 reasons.Add(quest.Story ? Texts.WaitsOnStory : Texts.NotOpenYet);

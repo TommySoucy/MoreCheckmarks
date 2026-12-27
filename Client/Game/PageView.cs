@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using MoreCheckmarks.Rules;
 using TMPro;
 using UnityEngine;
@@ -18,6 +19,10 @@ namespace MoreCheckmarks.Game
         /// <summary>On a wide screen, lines and the head go on to both sides of the middle.</summary>
         private const float Side = 2000;
 
+        /// <summary>At the end of every page.</summary>
+        private const float BottomGap = 40;
+
+        private const float SmallestCell = 50;
         private const float TrailHeight = 62;
         private const float HeadHeight = 202;
         private const float TabsHeight = 62;
@@ -262,8 +267,10 @@ namespace MoreCheckmarks.Game
 
             const float barWidth = 520;
             const float left = Edge + icon + 34;
-            const float width = Inner - icon - 34 - barWidth - 50;
+            var width = Inner - icon - 34 - (page.Bars.Count > 0 ? barWidth + 50 : 0);
             var name = PageParts.Label(_top, page.Item.Name, left, TrailHeight + 36, width, 52, 42, PageParts.Bright, true);
+            // A long name gets smaller before it is cut.
+            name.fontSize = Mathf.Clamp(42 * width / Mathf.Max(1, PageParts.WidthOf(name) + 4), 28, 42);
             _tips[back.gameObject.GetInstanceID()] = () => name.isTextTruncated ? page.Item.Name : null;
             PageParts.Label(_top, page.Verdict, left, TrailHeight + 92, width, 34, 26,
                 page.VerdictColor == null ? PageParts.Dim : Settings.ColorOf(page.VerdictColor.Value));
@@ -275,7 +282,7 @@ namespace MoreCheckmarks.Game
             foreach (var bar in page.Bars)
             {
                 PageParts.Label(_top, bar.Label, x, y, barWidth, 26, 19, PageParts.Text);
-                PageParts.Label(_top, string.Format(Texts.Of, bar.Covered, bar.Needed), x, y, barWidth, 26, 19,
+                PageParts.Label(_top, string.Format(CultureInfo.InvariantCulture, Texts.Of, bar.Covered, bar.Needed), x, y, barWidth, 26, 19,
                     PageParts.Bright, true, TextAlignmentOptions.Right);
                 PageParts.Frame(_top, x, y + 30, barWidth, 13, PageParts.StrongLine, PageParts.Rgb(0x1D2324));
                 PageParts.Box(_top, x + 1, y + 31, (barWidth - 2) * ((float)bar.Covered / bar.Needed), 11,
@@ -323,7 +330,7 @@ namespace MoreCheckmarks.Game
             if (tab.CardsPerRow > 0)
             {
                 var size = tab.CardsPerRow > 3 ? 66 : 78;
-                return ArrangeColumn(tab.Left, Edge, y, Inner, tab.CardsPerRow, size, openChains, chainOf) + 40;
+                return ArrangeColumn(tab.Left, Edge, y, Inner, tab.CardsPerRow, size, openChains, chainOf) + BottomGap;
             }
 
             const float half = (Inner - ColumnGap) / 2;
@@ -331,12 +338,12 @@ namespace MoreCheckmarks.Game
             {
                 // The other half would be empty, so everything may use all of the width.
                 foreach (var section in tab.Left) y = ArrangeSection(section, Edge, y, Inner, half, 4, 66, openChains, chainOf) + 32;
-                return y + 8;
+                return y - 32 + BottomGap;
             }
 
             var left = ArrangeColumn(tab.Left, Edge, y, half, 2, 66, openChains, chainOf);
             var right = ArrangeColumn(tab.Right, Edge + half + ColumnGap, y, half, 2, 66, openChains, chainOf);
-            return Mathf.Max(left, right) + 40;
+            return Mathf.Max(left, right) + BottomGap;
         }
 
         private void Add(float x, float y, float width, float height, Action<RectTransform> fill) =>
@@ -406,6 +413,9 @@ namespace MoreCheckmarks.Game
             }
 
             y = Mathf.Max(ends[0], ends[1]);
+            // Recipes with many parts need wide cards, or nobody could tell the icons.
+            while (perRow > 1 && section.Cards.Exists(card =>
+                       PageCardView.SizeFor(card, (width - (perRow - 1) * CardGap) / perRow, cell) < SmallestCell)) perRow--;
             var cardWidth = (width - (perRow - 1) * CardGap) / perRow;
             var cardHeight = PageCardView.HeightFor(cell);
             for (var i = 0; i < section.Cards.Count; i++)
@@ -539,6 +549,11 @@ namespace MoreCheckmarks.Game
         {
             PagePictures.Update();
             _large.Update();
+
+            // The empty space at the end is no reason to scroll.
+            var view = _viewport.rect.height;
+            var full = _height > view && _height - BottomGap <= view ? view : _height;
+            if (_content.sizeDelta.y != full) _content.sizeDelta = new Vector2(Width, full);
 
             var top = _content.anchoredPosition.y;
             var bottom = top + _viewport.rect.height;

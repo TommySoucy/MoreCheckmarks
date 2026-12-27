@@ -62,20 +62,24 @@ namespace MoreCheckmarks.Rules
         private static (string, MarkColor?) Verdict(string itemId, ItemUses uses, Owned owned, NeedTotals totals,
             bool weaponAsked, PageWorld world, RuleSettings s)
         {
-            if (totals.NowMissing > 0) return (string.Format(Texts.KeepThem, totals.NowMissing), MarkColor.Now);
+            // The same order as for the checkmark, so that both say the same.
+            if (totals.NowMissing > 0)
+                return (string.Format(owned.Total > 0 ? Texts.KeepThem : Texts.GetThem, Full(totals.NowMissing)), MarkColor.Now);
             if (weaponAsked) return (Texts.WeaponAsked, MarkColor.Now);
-            if (totals.AllMissing > 0)
-                return (string.Format(totals.Now > 0 ? Texts.EnoughForNow : Texts.OnlyLater, totals.AllMissing), MarkColor.Later);
 
-            // The accepted items count together, as for the checkmark.
+            // The accepted items count together.
             var open = uses.Flexible.Where(need => !MarkRules.IsCovered(need, itemId, owned, world.OwnedOf, s)).ToList();
-            if (open.Count > 0)
-                return (Texts.WouldDo, open.Exists(need => need.Time == NeedTime.Now) ? MarkColor.Now : MarkColor.Later);
+            if (open.Exists(need => need.Time == NeedTime.Now)) return (Texts.WouldDoNow, MarkColor.Now);
+            if (totals.AllMissing > 0)
+                return (string.Format(totals.Now > 0 ? Texts.EnoughForNow : Texts.OnlyLater, Full(totals.AllMissing)), MarkColor.Later);
+            if (totals.All == 0 && open.Count > 0) return (Texts.WouldDoLater, MarkColor.Later);
 
             return totals.All > 0 || uses.Flexible.Count > 0
                 ? (Texts.YouHaveEnough, MarkColor.Enough)
                 : (Texts.NotNeeded, (MarkColor?)null);
         }
+
+        private static string Full(long number) => number.ToString("N0", CultureInfo.InvariantCulture);
 
         private static string OwnedText(Owned owned)
         {
@@ -122,7 +126,7 @@ namespace MoreCheckmarks.Rules
             var section = new PageSection
             {
                 Title = time == NeedTime.Now ? Texts.Now : Texts.Later,
-                Count = needs.Sum(need => need.Amount).ToString(CultureInfo.InvariantCulture),
+                Count = Full(needs.Sum(need => need.Amount)),
                 Mark = time == NeedTime.Now ? MarkColor.Now : MarkColor.Later,
                 Solid = time == NeedTime.Now
             };
@@ -133,8 +137,20 @@ namespace MoreCheckmarks.Rules
                 var line = need.HideoutLevel != null
                     ? HideoutLine(need, world, out var length)
                     : QuestLine(need.QuestId, need.Label, time, 0, need.Fir && byFir, world, out length);
-                line.Right = need.Amount.ToString(CultureInfo.InvariantCulture);
+                line.Right = Full(need.Amount);
                 lines.Add((length, need.Amount, need.Source, line));
+            }
+
+            // A level is never nearer than the one below it.
+            var near = new Dictionary<int, int>();
+            foreach (var i in Enumerable.Range(0, lines.Count).Where(i => needs[i].HideoutLevel != null)
+                         .OrderBy(i => needs[i].HideoutLevel.Level).ToList())
+            {
+                var area = needs[i].HideoutLevel.Area;
+                var line = lines[i];
+                if (near.TryGetValue(area, out var below) && line.Length <= below) line.Length = below + 1;
+                near[area] = line.Length;
+                lines[i] = line;
             }
 
             var first = s.WhichWins == WhichWins.HideoutFirst ? NeedSource.Hideout : NeedSource.Quest;
@@ -161,7 +177,7 @@ namespace MoreCheckmarks.Rules
                 var amount = group.Sum(need => need.Amount);
                 var line = QuestLine(group.First().QuestId, group.Key.Label, time,
                     group.Max(need => need.ItemIds.Length), group.Key.Fir, world, out var length);
-                line.Right = amount.ToString(CultureInfo.InvariantCulture);
+                line.Right = Full(amount);
                 lines.Add((length, amount, line));
             }
 
@@ -359,7 +375,7 @@ namespace MoreCheckmarks.Rules
             };
         }
 
-        private static PageCard Barter(DetailsOffer offer, PageWorld world)
+        private static PageCard Barter(DetailsOffer offer, PageWorld world, string parts = "")
         {
             var trader = TraderOf(offer, world);
             return new PageCard
@@ -367,7 +383,7 @@ namespace MoreCheckmarks.Rules
                 Title = TooltipText.Safe(world.ItemName(offer.Product) ?? offer.Product),
                 Parts = Parts(offer.Price, world),
                 Product = Item(offer.Product, null, false, world),
-                Foot = string.Format(Texts.TraderLevel, trader, offer.Level) + OfferText(offer, world) +
+                Foot = string.Format(Texts.TraderLevel, trader, offer.Level) + parts + OfferText(offer, world) +
                        string.Concat(offer.Price.Where(item => item?.Side != null).Select(DogtagText).Distinct()
                            .Select(text => Dot + text)),
                 Open = IsOpen(offer, world),
@@ -480,6 +496,11 @@ namespace MoreCheckmarks.Rules
             if (IsMissing(tab, world)) return tab;
 
             var offers = world.Details.OffersOf(itemId);
+            // Only their parts tell two offers of the same weapon apart.
+            var tellParts = offers.Exists(offer => offer.Parts != offers[0].Parts);
+            string PartsText(DetailsOffer offer) =>
+                !tellParts ? "" : ", " + (offer.Parts > 0 ? string.Format(Texts.WithParts, offer.Parts) : Texts.WithoutParts);
+
             var buy = new PageSection { Title = Texts.Buy };
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var offer in offers.Where(offer => !PageDetails.IsBarter(offer))
@@ -490,7 +511,7 @@ namespace MoreCheckmarks.Rules
                     Picture = PictureKind.Trader,
                     PictureId = offer.TraderId,
                     Title = TraderOf(offer, world),
-                    Small = "LL" + offer.Level + OfferText(offer, world),
+                    Small = "LL" + offer.Level + PartsText(offer) + OfferText(offer, world),
                     Right = string.Join(" + ", offer.Price.Select(item =>
                         item.Amount.ToString("N0", CultureInfo.InvariantCulture) + " " + Symbol(item.Id))),
                     Dim = !IsOpen(offer, world)
@@ -500,7 +521,12 @@ namespace MoreCheckmarks.Rules
             }
 
             var crafts = Cards(world.Details.CraftsOf(itemId), craft => Craft(craft, world));
-            var barters = Cards(offers.FindAll(PageDetails.IsBarter), offer => Barter(offer, world));
+            var barters = Cards(offers.FindAll(PageDetails.IsBarter), offer =>
+            {
+                var card = Barter(offer, world, PartsText(offer));
+                // The same offer in another condition of the item.
+                return seen.Add(card.Foot + string.Join("|", card.Parts.Select(part => part.ItemId + part.Label))) ? card : null;
+            });
             var rewards = Rewards(itemId, world);
             tab.Count = buy.Lines.Count + crafts.Count + barters.Count + rewards.Lines.Count;
             AddFilled(tab.Left, buy, OpenFirst(Texts.Craft, crafts), OpenFirst(Texts.Barter, barters));

@@ -121,11 +121,68 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
+        public void The_top_agrees_with_the_checkmark()
+        {
+            // Needed now by a quest that takes others too, and later for itself.
+            var setup = new PageSetup().QuestFor("any", new[] { "wires", "cord" }, NeedTime.Now, 5).Quest("own", item: "wires", amount: 4);
+            Assert.Equal((Texts.WouldDoNow, (MarkColor?)MarkColor.Now), (setup.Page().Verdict, setup.Page().VerdictColor));
+
+            // Enough for itself, and a later quest would take more of them.
+            setup = new PageSetup().QuestFor("any", new[] { "wires", "cord" }, NeedTime.Later, 5).Quest("own", item: "wires", amount: 4);
+            setup.Owned["wires"] = Have(4);
+            Assert.Equal((Texts.YouHaveEnough, (MarkColor?)MarkColor.Enough), (setup.Page().Verdict, setup.Page().VerdictColor));
+
+            setup = new PageSetup().QuestFor("any", new[] { "wires", "cord" }, NeedTime.Later, 5);
+            Assert.Equal((Texts.WouldDoLater, (MarkColor?)MarkColor.Later), (setup.Page().Verdict, setup.Page().VerdictColor));
+
+            setup = new PageSetup().Quest("own", NeedTime.Now, "wires", 1200);
+            Assert.Equal("1,200 needed now, and you have none", setup.Page().Verdict);
+        }
+
+        [Fact]
+        public void Offers_of_the_same_weapon_tell_their_parts()
+        {
+            var setup = new PageSetup();
+            DetailsOffer Gun(int parts, params (string, int)[] price)
+            {
+                var offer = Offer("gun", "Mechanic", 1, price);
+                offer.Parts = parts;
+                return offer;
+            }
+            setup.Traders["Mechanic"] = new TraderState(1, true, false);
+            setup.Details.Offers.AddRange(new[]
+            {
+                Gun(5, (MarkRules.Roubles, 100)), Gun(9, (MarkRules.Roubles, 200)), Gun(9, ("wires", 2)), Gun(9, ("wires", 2))
+            });
+
+            var get = setup.Page("gun").Tabs[PageContent.GetTab];
+
+            Assert.Equal(new[] { "LL1, with 5 parts", "LL1, with 9 parts" }, get.Left[0].Lines.Select(l => l.Small));
+            Assert.Equal("Mechanic LL1, with 9 parts", get.Left[1].Cards.Single().Foot);
+        }
+
+        [Fact]
+        public void A_hideout_level_is_never_before_the_one_below_it()
+        {
+            var setup = new PageSetup();
+            foreach (var (level, gates) in new[] { (2, new[] { G(Gate.Area, "4", 2), G(Gate.Area, "5", 2) }), (3, new Gate[0]) })
+            {
+                setup.Levels.Add(new HideoutLevelInput
+                {
+                    Area = 2, Label = "Vents", Level = level, CurrentLevel = 0, OtherRequirementsMet = false, Gates = gates.ToList(),
+                    Items = new List<ItemAmount> { new ItemAmount { ItemId = "wires", Amount = 1 } }
+                });
+            }
+
+            Assert.Equal(new[] { "Vents 2", "Vents 3" }, setup.Page().Tabs[0].Left.Single().Lines.Select(l => l.Title));
+        }
+
+        [Fact]
         public void Adds_up_the_items_that_will_do()
         {
             var setup = new PageSetup().QuestFor("a", new[] { "wires", "cord" }, NeedTime.Now, 5);
             setup.Owned["wires"] = Have(2);
-            Assert.Equal("Would do for a quest that takes any of several", setup.Page().Verdict);
+            Assert.Equal("Would do for a current quest that takes any of several", setup.Page().Verdict);
             Assert.Equal(MarkColor.Now, setup.Page().VerdictColor);
             Assert.Empty(setup.Page().Bars);
 
@@ -253,7 +310,8 @@ namespace MoreCheckmarks.Tests
         [Fact]
         public void A_quest_that_needs_another_to_fail_does_not_send_the_player_there()
         {
-            var setup = new PageSetup().Quest("rival").Quest("a", item: "wires", gates: G(Gate.Failed, "rival"));
+            var setup = new PageSetup().Quest("rival").Quest("a", item: "wires", before: new[] { "rival" }, gates: G(Gate.Failed, "rival"));
+            setup.Quests[1].HaveToFail.Add("rival");
             PageLine Line() => setup.Page().Tabs[0].Left.Single().Lines.Single();
 
             Assert.Equal(("Prapor \u00B7 only if rival fails", (string)null), (Line().Small, Line().ChainQuestId));
@@ -294,7 +352,7 @@ namespace MoreCheckmarks.Tests
             var now = tab.Left.Single().Lines.Single();
             Assert.Equal(("Vents 1", PictureKind.Area, "2"), (now.Title, now.Picture, now.PictureId));
             Assert.Equal("Hideout · ready to build · <color=#dd831a>found in raid</color>", now.Small);
-            Assert.Equal(new[] { "Hideout · needs Vents 2", "Hideout · needs Vents 1, needs Area4 2, +1 more" },
+            Assert.Equal(new[] { "Hideout · needs Vents 1, needs Area4 2, +1 more", "Hideout · needs Vents 2" },
                 tab.Right.Single().Lines.Select(l => l.Small));
         }
 
