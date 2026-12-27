@@ -367,12 +367,17 @@ namespace MoreCheckmarks.Rules
                 Title = TooltipText.Safe(world.ItemName(offer.Product) ?? offer.Product),
                 Parts = Parts(offer.Price, world),
                 Product = Item(offer.Product, null, false, world),
-                Foot = string.Format(Texts.TraderLevel, trader, offer.Level) + OfferText(offer, world),
+                Foot = string.Format(Texts.TraderLevel, trader, offer.Level) + OfferText(offer, world) +
+                       string.Concat(offer.Price.Where(item => item?.Side != null).Select(DogtagText).Distinct()
+                           .Select(text => Dot + text)),
                 Open = IsOpen(offer, world),
                 Group = trader,
                 Level = offer.Level
             };
         }
+
+        private static string DogtagText(DetailsItem item) => string.Format(
+            item.Side == "Any" ? Texts.DogtagsOfAnySide : Texts.Dogtags, item.FromLevel);
 
         private static string TraderOf(DetailsOffer offer, PageWorld world) =>
             TooltipText.Safe(world.TraderName(offer.TraderId) ?? offer.TraderId);
@@ -416,23 +421,36 @@ namespace MoreCheckmarks.Rules
             {
                 if (item?.Id == null) continue;
 
+                if (item.Side != null)
+                {
+                    // How many of them have the level is not counted, so there is nothing to compare with.
+                    parts.Add(Item(item.Id, "x" + Number(item.Amount), false, world));
+                    continue;
+                }
+
                 var have = world.OwnedOf(item.Id).Total;
                 var label = PageDetails.IsMoney(item.Id) ? Number(item.Amount) + Symbol(item.Id) :
-                    item.Tool ? Texts.Tool : Number(have) + "/" + Number(item.Amount);
+                    item.Tool ? Texts.Tool : item.Percent > 0 ? item.Percent + "%" : Number(have) + "/" + Number(item.Amount);
                 parts.Add(Item(item.Id, label, have < item.Amount, world));
             }
 
             return parts;
         }
 
-        private static PageItem Item(string itemId, string label, bool tooFew, PageWorld world) => new PageItem
+        private static PageItem Item(string itemId, string label, bool tooFew, PageWorld world)
         {
-            ItemId = itemId,
-            Name = TooltipText.Safe(world.ItemName(itemId) ?? itemId),
-            Label = label,
-            Short = tooFew,
-            Link = world.IsUsable(itemId)
-        };
+            var name = TooltipText.Safe(world.ItemName(itemId) ?? itemId);
+            var usable = world.IsUsable(itemId);
+            var link = usable && world.IsExamined(itemId);
+            return new PageItem
+            {
+                ItemId = itemId,
+                Name = usable && !link ? string.Format(Texts.NotExamined, name) : name,
+                Label = label,
+                Short = tooFew,
+                Link = link
+            };
+        }
 
         /// <summary>Short enough for the corner of an icon.</summary>
         internal static string Number(long number) => number < 10000

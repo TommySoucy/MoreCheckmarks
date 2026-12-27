@@ -18,7 +18,7 @@ namespace MoreCheckmarks.Tests
                     new DetailsCraft
                     {
                         Product = "p", Amount = 2, Area = 10, Level = 3, Seconds = 90, Locked = true, QuestId = "q",
-                        Items = { new DetailsItem { Id = "i", Amount = 4 }, new DetailsItem { Id = "t", Amount = 1, Tool = true } }
+                        Items = { new DetailsItem { Id = "i", Amount = 4 }, new DetailsItem { Id = "t", Amount = 1, Tool = true }, new DetailsItem { Id = "f", Amount = 1, Percent = 66 } }
                     }
                 },
                 Offers =
@@ -26,7 +26,7 @@ namespace MoreCheckmarks.Tests
                     new DetailsOffer
                     {
                         TraderId = "x", Level = 2, Product = "p", Locked = true, QuestId = "q", OnStart = true,
-                        Price = { new DetailsItem { Id = "m", Amount = 1500 } }
+                        Price = { new DetailsItem { Id = "m", Amount = 1500 }, new DetailsItem { Id = "d", Amount = 3, Side = "Any", FromLevel = 15 } }
                     }
                 },
                 Rewards = { new DetailsReward { QuestId = "q", ItemId = "i", Amount = 3, OnStart = true } },
@@ -34,9 +34,10 @@ namespace MoreCheckmarks.Tests
                 {
                     new DetailsQuest
                     {
-                        Id = "q", TraderId = "x", Gates = { new Gate { Kind = Gate.Standing, Target = "x", Value = .5 } }
+                        Id = "q", TraderId = "x", Gates = { new Gate { Kind = Gate.Standing, Target = "x", Value = .5 }, new Gate { Kind = Gate.MoreQuests, Target = "x", Value = 2, Counting = new List<string> { "r" } } }
                     }
-                }
+                },
+                Dogtags = { ["d"] = "Usec" }
             };
 
             var got = DetailsPayload.FromJson(DetailsPayload.ToJson(sent));
@@ -47,16 +48,20 @@ namespace MoreCheckmarks.Tests
             Assert.True(got.Crafts[0].Items[1].Tool);
             Assert.True(got.Offers[0].OnStart);
             Assert.Equal(.5, got.Quests[0].Gates[0].Value);
+            Assert.Equal("Usec", got.Dogtags["d"]);
+            Assert.Equal((66, "Any", 15, "r"), (got.Crafts[0].Items[2].Percent, got.Offers[0].Price[1].Side,
+                got.Offers[0].Price[1].FromLevel, got.Quests[0].Gates[1].Counting[0]));
         }
 
         [Fact]
         public void No_list_is_null()
         {
             var got = DetailsPayload.FromJson(
-                "{\"crafts\":[{\"items\":null}],\"offers\":[{\"price\":null}],\"rewards\":null,\"quests\":[{\"gates\":null}]}");
+                "{\"crafts\":[{\"items\":null}],\"offers\":[{\"price\":null}],\"rewards\":null,\"quests\":[{\"gates\":null}],\"dogtags\":null}");
 
             Assert.False(got.Ready);
             Assert.Empty(got.Crafts[0].Items);
+            Assert.Empty(got.Dogtags);
             Assert.Empty(got.Offers[0].Price);
             Assert.Empty(got.Rewards);
             Assert.Empty(got.Quests[0].Gates);

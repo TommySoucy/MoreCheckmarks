@@ -362,9 +362,10 @@ namespace MoreCheckmarks.Game
         }
 
         /// <summary>Asks the server for what only the item page shows, unless that is there or on its way.</summary>
-        public static void NeedDetails()
+        /// <param name="onlyFirst">Do not ask again when the server could not answer.</param>
+        public static void NeedDetails(bool onlyFirst = false)
         {
-            if (_details != null || (_detailsAsked && !_detailsFailed)) return;
+            if (_details != null || (_detailsAsked && (onlyFirst || !_detailsFailed))) return;
 
             _detailsAsked = true;
             _detailsFailed = false;
@@ -409,6 +410,7 @@ namespace MoreCheckmarks.Game
                 StatusOf = id => id != null && _known.TryGetValue(id, out var quest) ? quest.Status : null,
                 OwnedOf = OwnedOf,
                 IsUsable = GameItems.IsUsable,
+                IsExamined = IsExamined,
                 ItemName = GameItems.ItemName,
                 TraderName = GameItems.TraderName,
                 SkillName = GameItems.Localized,
@@ -423,6 +425,8 @@ namespace MoreCheckmarks.Game
 
         /// <summary>An item the player has not examined yet must stay a surprise.</summary>
         public static bool IsExamined(Item item) => _inventory?.Examined(item) ?? false;
+
+        private static bool IsExamined(string itemId) => _inventory?.Examined(new MongoID(itemId)) ?? false;
 
         private static void Ask(int number)
         {

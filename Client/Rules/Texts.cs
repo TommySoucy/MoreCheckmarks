@@ -76,6 +76,9 @@ namespace MoreCheckmarks.Rules
         public const string NeedsTrader = "needs {0} unlocked";
         public const string NeedsLoyalty = "needs {0} LL{1}";
         public const string NeedsStanding = "needs {0} standing {1}";
+        public const string NeedsOneQuest = "needs 1 more quest for {0}";
+        public const string NeedsQuests = "needs {1} more quests for {0}";
+        public const string NeedsFail = "only if {0} fails";
         public const string NeedsNumber = "needs {0} {1}";
         public const string NeedsSkill = "needs skill {0} {1}";
         public const string WaitsOnStory = "waits on the story";
@@ -95,6 +98,9 @@ namespace MoreCheckmarks.Rules
         public const string TraderLocked = "trader not unlocked yet";
         public const string YouHaveLevel = "you have LL{0}";
         public const string Tool = "tool";
+        public const string Dogtags = "dogtags level {0}+";
+        public const string DogtagsOfAnySide = "any dogtag, level {0}+";
+        public const string NotExamined = "{0} (not examined yet)";
         public const string All = "All";
         public const string OtherType = "Other";
 

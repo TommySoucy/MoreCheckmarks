@@ -15,6 +15,9 @@ namespace MoreCheckmarks.Game
         private const float Edge = 60;
         private const float Inner = Width - 2 * Edge;
 
+        /// <summary>On a wide screen, lines and the head go on to both sides of the middle.</summary>
+        private const float Side = 2000;
+
         private const float TrailHeight = 62;
         private const float HeadHeight = 202;
         private const float TabsHeight = 62;
@@ -66,8 +69,8 @@ namespace MoreCheckmarks.Game
         private readonly List<Block> _blocks = new List<Block>();
         private readonly Stack<PageCardView> _free = new Stack<PageCardView>();
 
-        /// <summary>What the mouse can rest on, and what it says then. By the address of the object that is hit.</summary>
-        private readonly Dictionary<IntPtr, Func<string>> _tips = new Dictionary<IntPtr, Func<string>>();
+        /// <summary>What the mouse can rest on, and what it says then. By the id of the object that is hit.</summary>
+        private readonly Dictionary<int, Func<string>> _tips = new Dictionary<int, Func<string>>();
 
         private readonly Il2CppSystem.Collections.Generic.List<RaycastResult> _hits =
             new Il2CppSystem.Collections.Generic.List<RaycastResult>();
@@ -83,54 +86,63 @@ namespace MoreCheckmarks.Game
             PageParts.Prepare(Mathf.Min(Screen.width / Width, Screen.height / 1080f));
             _page = new GameObject("MoreCheckmarks item page") { layer = 5 };
             UnityEngine.Object.DontDestroyOnLoad(_page);
-            var canvas = _page.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = Order;
-            // The labels need these.
-            canvas.additionalShaderChannels = AdditionalCanvasShaderChannels.TexCoord1 |
-                                              AdditionalCanvasShaderChannels.Normal |
-                                              AdditionalCanvasShaderChannels.Tangent;
-            var scaler = _page.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(Width, 1080);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            _page.AddComponent<GraphicRaycaster>();
+            try
+            {
+                var canvas = _page.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = Order;
+                // The labels need these.
+                canvas.additionalShaderChannels = AdditionalCanvasShaderChannels.TexCoord1 |
+                                                  AdditionalCanvasShaderChannels.Normal |
+                                                  AdditionalCanvasShaderChannels.Tangent;
+                var scaler = _page.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(Width, 1080);
+                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+                _page.AddComponent<GraphicRaycaster>();
 
-            // Catches every click that hits nothing else.
-            var back = PageParts.Stretch(PageParts.Box(_page.transform, 0, 0, 0, 0, PageParts.Back));
-            _middle = PageParts.Box(back, 0, 0, 0, 0);
-            _middle.anchorMin = new Vector2(.5f, 0);
-            _middle.anchorMax = new Vector2(.5f, 1);
-            _middle.pivot = new Vector2(.5f, 1);
-            _middle.sizeDelta = new Vector2(Width, 0);
-            _middle.anchoredPosition = Vector2.zero;
-            _headBack = PageParts.Gradient(PageParts.HeadBack, PageParts.Back);
+                // Catches every click that hits nothing else.
+                var back = PageParts.Stretch(PageParts.Box(_page.transform, 0, 0, 0, 0, PageParts.Back));
+                _middle = PageParts.Box(back, 0, 0, 0, 0);
+                _middle.anchorMin = new Vector2(.5f, 0);
+                _middle.anchorMax = new Vector2(.5f, 1);
+                _middle.pivot = new Vector2(.5f, 1);
+                _middle.sizeDelta = new Vector2(Width, 0);
+                _middle.anchoredPosition = Vector2.zero;
+                _headBack = PageParts.Gradient(PageParts.HeadBack, PageParts.Back);
 
-            _viewport = PageParts.Box(_middle, 0, 0, 0, 0, new Color(0, 0, 0, 0));
-            _viewport.anchorMin = Vector2.zero;
-            _viewport.anchorMax = Vector2.one;
-            _viewport.offsetMin = new Vector2(0, BottomBar);
-            _viewport.offsetMax = new Vector2(0, -PaneTop);
-            _viewport.gameObject.AddComponent<RectMask2D>();
-            _content = PageParts.Box(_viewport, 0, 0, Width, 100);
-            _hidden = PageParts.Box(_page.transform, 0, 0, 0, 0);
-            _hidden.gameObject.SetActive(false);
+                _viewport = PageParts.Box(_middle, 0, 0, 0, 0, new Color(0, 0, 0, 0));
+                _viewport.anchorMin = Vector2.zero;
+                _viewport.anchorMax = Vector2.one;
+                _viewport.offsetMin = new Vector2(0, BottomBar);
+                _viewport.offsetMax = new Vector2(0, -PaneTop);
+                _viewport.gameObject.AddComponent<RectMask2D>();
+                _content = PageParts.Box(_viewport, 0, 0, Width, 100);
+                _hidden = PageParts.Box(_page.transform, 0, 0, 0, 0);
+                _hidden.gameObject.SetActive(false);
 
-            var scroll = _viewport.gameObject.AddComponent<ScrollRect>();
-            scroll.content = _content;
-            scroll.viewport = _viewport;
-            scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 110;
-            scroll.verticalScrollbar = Scrollbar();
-            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+                var scroll = _viewport.gameObject.AddComponent<ScrollRect>();
+                scroll.content = _content;
+                scroll.viewport = _viewport;
+                scroll.horizontal = false;
+                scroll.movementType = ScrollRect.MovementType.Clamped;
+                scroll.scrollSensitivity = 110;
+                scroll.verticalScrollbar = Scrollbar();
+                scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
 
-            _large = new PageCell(_middle, true, _ => { });
+                _large = new PageCell(_middle, true, _ => { });
 
-            _tip = PageParts.Frame(_page.transform, 0, 0, 0, 0, PageParts.StrongLine, Color.black);
-            _tip.GetComponent<Image>().raycastTarget = false;
-            _tipLabel = PageParts.Label(_tip, "", 10, 0, 0, 34, 19, PageParts.Bright);
-            _tip.gameObject.SetActive(false);
+                _tip = PageParts.Frame(_page.transform, 0, 0, 0, 0, PageParts.StrongLine, Color.black);
+                _tip.GetComponent<Image>().raycastTarget = false;
+                _tipLabel = PageParts.Label(_tip, "", 10, 0, 0, 34, 19, PageParts.Bright);
+                _tip.gameObject.SetActive(false);
+            }
+            catch
+            {
+                // Half a page would cover the game, and nobody could close it.
+                UnityEngine.Object.Destroy(_page);
+                throw;
+            }
         }
 
         private Scrollbar Scrollbar()
@@ -203,7 +215,7 @@ namespace MoreCheckmarks.Game
 
         private void DrawTrail(PageTrail trail, Func<string, string> nameOf)
         {
-            PageParts.Box(_top, 0, TrailHeight - PageParts.Hair, Width, PageParts.Hair, PageParts.Line);
+            PageParts.Box(_top, -Side, TrailHeight - PageParts.Hair, Width + 2 * Side, PageParts.Hair, PageParts.Line);
             var close = PageParts.Label(_top, Texts.Close, 0, 0, 0, TrailHeight - 1, 20, PageParts.Dim);
             var closeWidth = PageParts.WidthOf(close);
             PageParts.Place(close.rectTransform, Width - Edge - closeWidth, 0, closeWidth, TrailHeight - 1);
@@ -243,6 +255,7 @@ namespace MoreCheckmarks.Game
         {
             var back = PageParts.Box(_top, 0, TrailHeight, Width * .7f, HeadHeight, Color.white).GetComponent<Image>();
             back.sprite = _headBack;
+            PageParts.Box(_top, -Side, TrailHeight, Side, HeadHeight, PageParts.HeadBack);
 
             const float icon = 150;
             _large.Show(page.Item, Edge, TrailHeight + 26, icon, true);
@@ -251,7 +264,7 @@ namespace MoreCheckmarks.Game
             const float left = Edge + icon + 34;
             const float width = Inner - icon - 34 - barWidth - 50;
             var name = PageParts.Label(_top, page.Item.Name, left, TrailHeight + 36, width, 52, 42, PageParts.Bright, true);
-            _tips[back.gameObject.Pointer] = () => name.isTextTruncated ? page.Item.Name : null;
+            _tips[back.gameObject.GetInstanceID()] = () => name.isTextTruncated ? page.Item.Name : null;
             PageParts.Label(_top, page.Verdict, left, TrailHeight + 92, width, 34, 26,
                 page.VerdictColor == null ? PageParts.Dim : Settings.ColorOf(page.VerdictColor.Value));
             PageParts.Label(_top, page.Owned, left, TrailHeight + 132, width, 28, 20, PageParts.Text);
@@ -274,7 +287,7 @@ namespace MoreCheckmarks.Game
         private void DrawTabs(PageContent page, int current)
         {
             const float y = TrailHeight + HeadHeight;
-            PageParts.Box(_top, 0, y + TabsHeight, Width, PageParts.Hair, PageParts.Line);
+            PageParts.Box(_top, -Side, y + TabsHeight, Width + 2 * Side, PageParts.Hair, PageParts.Line);
             var x = Edge;
             for (var i = 0; i < page.Tabs.Length; i++)
             {
@@ -447,7 +460,7 @@ namespace MoreCheckmarks.Game
             // Shows what is cut off.
             var hit = box.gameObject.AddComponent<Image>();
             hit.color = new Color(0, 0, 0, 0);
-            _tips[box.gameObject.Pointer] = () =>
+            _tips[box.gameObject.GetInstanceID()] = () =>
                 title.isTextTruncated ? line.Title : small.isTextTruncated ? line.Small : null;
             if (line.ChainQuestId == null) return;
 
@@ -505,8 +518,8 @@ namespace MoreCheckmarks.Game
         {
             if (block.View != null)
             {
-                foreach (var cell in block.View.Cells) _tips.Remove(cell.Target.Pointer);
-                _tips.Remove(block.View.Box.gameObject.Pointer);
+                foreach (var cell in block.View.Cells) _tips.Remove(cell.Target.GetInstanceID());
+                _tips.Remove(block.View.Box.gameObject.GetInstanceID());
                 block.View.Hide();
                 block.View.Box.SetParent(_hidden, false);
                 _free.Push(block.View);
@@ -560,12 +573,12 @@ namespace MoreCheckmarks.Game
             view.Box.SetParent(_content, false);
             view.Show(block.Card, block.X, block.Y, block.W, block.Cell, _itemId);
             block.View = view;
-            _tips[view.Box.gameObject.Pointer] = () => view.IsTitleCut ? view.Card.Title : null;
-            foreach (var cell in view.Cells) _tips[cell.Target.Pointer] = () => cell.Item.Name;
+            _tips[view.Box.gameObject.GetInstanceID()] = () => view.Cut;
+            foreach (var cell in view.Cells) _tips[cell.Target.GetInstanceID()] = () => cell.Item.Name;
         }
 
         private void TipIfCut(GameObject target, TextMeshProUGUI label) =>
-            _tips[target.Pointer] = () => label.isTextTruncated ? label.text : null;
+            _tips[target.GetInstanceID()] = () => label.isTextTruncated ? label.text : null;
 
         private float _lastTop;
 
@@ -585,7 +598,7 @@ namespace MoreCheckmarks.Game
             {
                 _hits.Clear();
                 events.RaycastAll(new PointerEventData(events) { position = mouse }, _hits);
-                if (_hits.Count > 0 && _hits[0].gameObject is GameObject hit && _tips.TryGetValue(hit.Pointer, out var tip))
+                if (_hits.Count > 0 && _hits[0].gameObject is GameObject hit && _tips.TryGetValue(hit.GetInstanceID(), out var tip))
                     text = tip();
             }
 
@@ -596,9 +609,10 @@ namespace MoreCheckmarks.Game
             var scale = _page.transform.localScale.x;
             var width = PageParts.WidthOf(_tipLabel) + 20;
             var x = Mathf.Min(mouse.x / scale + 18, Screen.width / scale - width - 4);
-            var y = Mathf.Min((Screen.height - mouse.y) / scale + 22, Screen.height / scale - 40);
-            PageParts.Place(_tip, x, y, width, 34);
-            PageParts.Place(_tipLabel.rectTransform, 10, 0, width - 18, 34);
+            var height = text.Contains('\n') ? 58 : 34;
+            var y = Mathf.Min((Screen.height - mouse.y) / scale + 22, Screen.height / scale - height - 6);
+            PageParts.Place(_tip, x, y, width, height);
+            PageParts.Place(_tipLabel.rectTransform, 10, 0, width - 18, height);
         }
 
         private static Vector3 UnityInputPosition() => BepInEx.UnityInput.Current.mousePosition;

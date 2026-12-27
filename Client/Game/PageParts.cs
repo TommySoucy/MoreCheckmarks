@@ -279,7 +279,9 @@ namespace MoreCheckmarks.Game
 
         public PageCard Card { get; private set; }
 
-        public bool IsTitleCut => _title.isTextTruncated;
+        /// <summary>What did not fit on the card, in full. Null when everything did.</summary>
+        public string Cut => _title.isTextTruncated ? _foot.isTextTruncated ? Card.Title + "\n" + Card.Foot : Card.Title :
+            _foot.isTextTruncated ? Card.Foot : null;
 
         public static float HeightFor(float cell) => 13 + 26 + 9 + cell + 8 + 22 + 12;
 

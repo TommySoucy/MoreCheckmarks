@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace MoreCheckmarks.Rules
 {
@@ -20,7 +21,7 @@ namespace MoreCheckmarks.Rules
             var reasons = new Reasons();
             AddReasons(reasons, questId, world);
             foreach (var id in before) AddReasons(reasons, id, world);
-            return new Way(before, reasons.Texts);
+            return new Way(before, reasons.Told());
         }
 
         /// <summary>A quest missing from <paramref name="unfinished"/> is finished.</summary>
@@ -60,7 +61,7 @@ namespace MoreCheckmarks.Rules
 
                 var found = new Reasons();
                 AddReasons(found, id, world);
-                var reasons = found.Texts;
+                var reasons = found.Told();
                 var title = TooltipText.Safe(NeedsBuilder.LabelOf(quest));
                 var nameless = string.IsNullOrEmpty(quest.Name);
                 if (nameless && hidden && steps[steps.Count - 1].Title == title)
@@ -123,20 +124,28 @@ namespace MoreCheckmarks.Rules
 
             public readonly List<string> Texts = new List<string>();
 
+            /// <summary>"Not open yet" is only worth telling when nothing else is known.</summary>
+            public List<string> Told()
+            {
+                if (Texts.Count > 1) Texts.Remove(Rules.Texts.NotOpenYet);
+                return Texts;
+            }
+
             public void Add(Gate gate, PageWorld world)
             {
                 var key = (gate.Kind, gate.Target);
                 var text = TextOf(gate, world);
+                var value = ValueOf(gate, world);
                 if (!_gates.TryGetValue(key, out var known))
                 {
                     if (Texts.Contains(text)) return;
 
-                    _gates.Add(key, (Texts.Count, gate.Value));
+                    _gates.Add(key, (Texts.Count, value));
                     Texts.Add(text);
                 }
-                else if (gate.Value > known.Value)
+                else if (value > known.Value)
                 {
-                    _gates[key] = (known.Place, gate.Value);
+                    _gates[key] = (known.Place, value);
                     Texts[known.Place] = text;
                 }
             }
@@ -156,19 +165,32 @@ namespace MoreCheckmarks.Rules
                 case Gate.PlayerLevel: return world.PlayerLevel >= gate.Value;
                 case Gate.Loyalty: return trader.LoyaltyLevel >= gate.Value;
                 case Gate.Standing: return trader.Standing >= gate.Value;
+                case Gate.MoreQuests: return ValueOf(gate, world) <= 0;
+                case Gate.Failed: return world.StatusOf(gate.Target) is "Fail" or "MarkedAsFailed";
                 default: return false;
             }
         }
 
+        /// <summary>The server answered some time ago, and quests that count may be done since.</summary>
+        private static double ValueOf(Gate gate, PageWorld world) =>
+            gate.Value - (gate.Counting?.Count(quest => world.StatusOf(quest) == "Success") ?? 0);
+
         public static string TextOf(Gate gate, PageWorld world)
         {
-            var number = gate.Value.ToString("0.##", CultureInfo.InvariantCulture);
+            var number = ValueOf(gate, world).ToString("0.##", CultureInfo.InvariantCulture);
             switch (gate.Kind)
             {
                 case Gate.PlayerLevel: return string.Format(Texts.NeedsLevel, number);
                 case Gate.Loyalty: return string.Format(Texts.NeedsLoyalty, Trader(gate, world), number);
                 case Gate.Standing: return string.Format(Texts.NeedsStanding, Trader(gate, world), number);
                 case Gate.Unlock: return string.Format(Texts.NeedsTrader, Trader(gate, world));
+                case Gate.MoreQuests:
+                    return string.Format(number == "1" ? Texts.NeedsOneQuest : Texts.NeedsQuests, Trader(gate, world), number);
+                case Gate.Failed:
+                    // One that is over, or has no name, is nothing to tell.
+                    return world.Quests.TryGetValue(gate.Target ?? "", out var rival) && !string.IsNullOrEmpty(rival.Name)
+                        ? string.Format(Texts.NeedsFail, TooltipText.Safe(rival.Name))
+                        : Texts.NotOpenYet;
                 case Gate.Area:
                     return string.Format(Texts.NeedsNumber, TooltipText.Safe(
                         int.TryParse(gate.Target, out var area) ? world.AreaName(area) ?? Texts.Hideout : Texts.Hideout), number);

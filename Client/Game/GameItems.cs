@@ -5,6 +5,7 @@ using EFT;
 using EFT.HandBook;
 using EFT.InventoryLogic;
 using EFT.UI;
+using MoreCheckmarks.Rules;
 
 namespace MoreCheckmarks.Game
 {
@@ -87,6 +88,12 @@ namespace MoreCheckmarks.Game
 
             Types[itemId] = type;
             return type;
+        }
+
+        /// <summary>Puts the game's own words into the mod's texts, in the language of the player.</summary>
+        public static void TakeWords()
+        {
+            Texts.Stash = Localized("STASH") ?? "STASH"; // in English the word is the key itself
         }
 
         /// <summary>Null when the game has no text for the key. It answers with the key itself then.</summary>

@@ -66,7 +66,11 @@ namespace MoreCheckmarks.Game
             if (commands == null || commands.Count == 0) return;
 
             if (IsOpen && commands.Contains(ECommand.Escape)) _closeDue = true;
-            commands.Clear();
+            for (var i = commands.Count - 1; i >= 0; i--)
+            {
+                // The game lets these through on every screen.
+                if (commands[i] is not (ECommand.MakeScreenshot or ECommand.ShowConsole or ECommand.StopTalk)) commands.RemoveAt(i);
+            }
         }
 
         public void Update()
@@ -87,14 +91,15 @@ namespace MoreCheckmarks.Game
 
         private static void WhileOpen()
         {
-            if (_closeDue || Settings.PageKeyPressed() || ScreenBehind() != _behind)
+            var typing = IsTyping(); // in the console
+            if (_closeDue || (Settings.PageKeyPressed() && !typing) || ScreenBehind() != _behind)
             {
                 Close();
                 return;
             }
 
             var input = UnityInput.Current;
-            if (input.GetKeyDown(KeyCode.Backspace) || input.GetKeyDown(KeyCode.Mouse3))
+            if ((input.GetKeyDown(KeyCode.Backspace) && !typing) || input.GetKeyDown(KeyCode.Mouse3))
             {
                 Leave();
                 if (Trail.Back()) Draw(EUISoundType.ButtonClick);
@@ -192,7 +197,7 @@ namespace MoreCheckmarks.Game
                 Index = Tracker.NoNeeds, Quests = new Dictionary<string, QuestInput>(),
                 ExcludedQuests = new HashSet<string>(), Details = new PageDetails(new DetailsPayload()),
                 AreaLevels = new Dictionary<int, int>(), Traders = new Dictionary<string, TraderState>(),
-                Settings = new RuleSettings(), StatusOf = _ => null, OwnedOf = _ => default, IsUsable = _ => false,
+                Settings = new RuleSettings(), StatusOf = _ => null, OwnedOf = _ => default, IsUsable = _ => false, IsExamined = _ => false,
                 ItemName = _ => null, TraderName = _ => null, SkillName = _ => null, AreaName = _ => null,
                 ItemType = _ => null
             }), WithFields));
@@ -297,6 +302,8 @@ namespace MoreCheckmarks.Game
         private static void Redraw()
         {
             Tracker.EnsureFresh();
+            Tracker.NeedDetails(true);
+            GameItems.TakeWords();
             var step = Trail.Current;
             var world = Tracker.PageWorld();
             _content = PageRules.Build(step.ItemId, step.Filter, step.WeaponAsked, world);

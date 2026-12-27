@@ -10,6 +10,7 @@ namespace MoreCheckmarks.Tests
     {
         public readonly List<QuestInput> Quests = new List<QuestInput>();
         public readonly List<HideoutLevelInput> Levels = new List<HideoutLevelInput>();
+        public readonly HashSet<string> NotExamined = new HashSet<string>();
         public readonly HashSet<string> Excluded = new HashSet<string>();
         public readonly Dictionary<string, Owned> Owned = new Dictionary<string, Owned>();
         public readonly Dictionary<string, string> Status = new Dictionary<string, string>();
@@ -61,6 +62,7 @@ namespace MoreCheckmarks.Tests
                 StatusOf = id => Status.GetValueOrDefault(id),
                 OwnedOf = id => Owned.GetValueOrDefault(id),
                 IsUsable = id => id != "special",
+                IsExamined = id => !NotExamined.Contains(id),
                 ItemName = id => id == "nameless" ? null : id,
                 TraderName = id => id,
                 SkillName = id => id,
@@ -228,6 +230,39 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
+        public void Says_how_many_more_quests_of_the_trader_it_takes()
+        {
+            var gate = new Gate { Kind = Gate.MoreQuests, Target = "Prapor", Value = 2, Counting = new List<string> { "x", "y", "z" } };
+            var setup = new PageSetup().Quest("a", item: "wires", gates: gate);
+            string Small() => setup.Page().Tabs[0].Left.Single().Lines.Single().Small;
+
+            Assert.Equal("Prapor \u00B7 needs 2 more quests for Prapor", Small());
+
+            // Done since the server answered.
+            setup.Status["y"] = "Success";
+            Assert.Equal("Prapor \u00B7 needs 1 more quest for Prapor", Small());
+
+            setup.Status["z"] = "Success";
+            Assert.Equal("Prapor \u00B7 not open yet", Small());
+
+            setup.Traders["Prapor"] = new TraderState(1, false, false);
+            setup.Details.Quests[0].Gates.Add(G(Gate.Other));
+            Assert.Equal("Prapor \u00B7 needs Prapor unlocked", Small());
+        }
+
+        [Fact]
+        public void A_quest_that_needs_another_to_fail_does_not_send_the_player_there()
+        {
+            var setup = new PageSetup().Quest("rival").Quest("a", item: "wires", gates: G(Gate.Failed, "rival"));
+            PageLine Line() => setup.Page().Tabs[0].Left.Single().Lines.Single();
+
+            Assert.Equal(("Prapor \u00B7 only if rival fails", (string)null), (Line().Small, Line().ChainQuestId));
+
+            setup.Quests.RemoveAt(0); // it was completed, or has no name to tell
+            Assert.Equal("Prapor \u00B7 not open yet", Line().Small);
+        }
+
+        [Fact]
         public void A_hidden_quest_tells_nothing_about_itself()
         {
             var setup = new PageSetup().Quest("x").Quest("secret", item: "wires", before: new[] { "x" }, gate: true, name: null, story: true);
@@ -291,6 +326,54 @@ namespace MoreCheckmarks.Tests
                 Product = product, TraderId = trader, Level = level,
                 Price = price.Select(p => new DetailsItem { Id = p.Id, Amount = p.Amount }).ToList()
             };
+
+        [Fact]
+        public void A_dogtag_barter_is_on_the_page_of_every_dogtag_it_takes()
+        {
+            var setup = new PageSetup();
+            foreach (var (id, side) in new[] { ("usec", "Usec"), ("usecGold", "Usec"), ("bear", "Bear") }) setup.Details.Dogtags[id] = side;
+            var any = Offer("ledx", "Therapist", 4, ("usec", 20));
+            (any.Price[0].Side, any.Price[0].FromLevel) = ("Any", 39);
+            var usec = Offer("gun", "Prapor", 1, ("usec", 5));
+            (usec.Price[0].Side, usec.Price[0].FromLevel) = ("Usec", 10);
+            setup.Details.Offers.AddRange(new[] { any, usec });
+            setup.Owned["usec"] = Have(1);
+            setup.Traders["Therapist"] = setup.Traders["Prapor"] = new TraderState(4, true, false);
+
+            List<PageCard> On(string item) => setup.Page(item).Tabs[2].Left.SelectMany(s => s.Cards).ToList();
+
+            Assert.Equal(new[] { "gun", "ledx" }, On("usec").Select(c => c.Title));
+            Assert.Equal(new[] { "gun", "ledx" }, On("usecGold").Select(c => c.Title));
+            var card = On("bear").Single();
+            Assert.Equal("Therapist LL4 \u00B7 any dogtag, level 39+", card.Foot);
+            // Not all of the player's dogtags may do.
+            Assert.Equal(("x20", false), (card.Parts.Single().Label, card.Parts.Single().Short));
+            Assert.Equal("Prapor LL1 \u00B7 dogtags level 10+", On("usec")[0].Foot);
+        }
+
+        [Fact]
+        public void An_item_that_was_not_examined_cannot_be_opened()
+        {
+            var setup = new PageSetup();
+            setup.NotExamined.Add("lamp");
+            setup.Details.Crafts.Add(Craft("lamp", 10, 1, "wires"));
+
+            var card = setup.Page().Tabs[1].Left.Single().Cards.Single();
+
+            Assert.Equal((false, "lamp (not examined yet)"), (card.Product.Link, card.Product.Name));
+            Assert.Equal((true, "wires"), (card.Parts[0].Link, card.Parts[0].Name));
+        }
+
+        [Fact]
+        public void A_part_of_an_item_is_shown_in_percent()
+        {
+            var setup = new PageSetup();
+            var craft = Craft("water", 6, 1);
+            craft.Items.Add(new DetailsItem { Id = "wires", Amount = 1, Percent = 66 });
+            setup.Details.Crafts.Add(craft);
+
+            Assert.Equal(("66%", true), setup.Page().Tabs[1].Left.Single().Cards.Single().Parts.Select(p => (p.Label, p.Short)).Single());
+        }
 
         [Fact]
         public void Crafts_that_can_be_made_come_first()

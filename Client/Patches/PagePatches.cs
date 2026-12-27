@@ -53,6 +53,7 @@ namespace MoreCheckmarks.Patches
         private static readonly Queue<Il2CppSystem.Action> Kept = new Queue<Il2CppSystem.Action>();
 
         private const int MostKept = 64;
+        private const int IconSize = 26;
 
         protected override MethodBase GetTargetMethod() =>
             AccessTools.Method(typeof(ItemUiContext), nameof(ItemUiContext.GetItemContextInteractions));
@@ -84,7 +85,8 @@ namespace MoreCheckmarks.Patches
                 });
                 Kept.Enqueue(open);
                 if (Kept.Count > MostKept) Kept.Dequeue();
-                entries[Id] = new DynamicContextInteraction(Id, Texts.Details, open, null, null, null);
+                entries[Id] = new DynamicContextInteraction(Id, Texts.Details, open,
+                    MarkPainter.SpriteOf(false, IconSize), null, null);
             }
             catch (Exception e)
             {

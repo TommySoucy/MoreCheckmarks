@@ -27,6 +27,7 @@ namespace MoreCheckmarks.Rules
 
         public Func<string, Owned> OwnedOf;
         public Func<string, bool> IsUsable;
+        public Func<string, bool> IsExamined;
 
         // Each gives null when there is no name.
         public Func<string, string> ItemName;
@@ -77,7 +78,16 @@ namespace MoreCheckmarks.Rules
                 foreach (var item in offer.Price)
                 {
                     // As in the tooltip, what is only paid with money is no barter, and money is not bartered.
-                    if (item?.Id != null && !IsMoney(item.Id) && seen.Add(item.Id)) Add(_bartersWith, item.Id, offer);
+                    if (item?.Id == null || IsMoney(item.Id)) continue;
+
+                    if (seen.Add(item.Id) && IsSide(item, payload.Dogtags.GetValueOrDefault(item.Id, item.Side)))
+                        Add(_bartersWith, item.Id, offer);
+                    if (item.Side == null) continue;
+
+                    foreach (var dogtag in payload.Dogtags)
+                    {
+                        if (IsSide(item, dogtag.Value) && seen.Add(dogtag.Key)) Add(_bartersWith, dogtag.Key, offer);
+                    }
                 }
             }
 
@@ -91,6 +101,8 @@ namespace MoreCheckmarks.Rules
                 if (quest?.Id != null) _quests.TryAdd(quest.Id, quest);
             }
         }
+
+        private static bool IsSide(DetailsItem item, string side) => item.Side is null or "Any" || item.Side == side;
 
         public List<DetailsCraft> CraftsWith(string itemId) => _craftsWith.GetValueOrDefault(itemId, NoCrafts);
         public List<DetailsCraft> CraftsOf(string itemId) => _craftsOf.GetValueOrDefault(itemId, NoCrafts);

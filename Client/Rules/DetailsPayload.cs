@@ -21,6 +21,10 @@ namespace MoreCheckmarks.Rules
         /// <summary>Only quests with a name the player can see.</summary>
         [JsonPropertyName("quests")] public List<DetailsQuest> Quests { get; set; } = new List<DetailsQuest>();
 
+        /// <summary>The side, "Usec" or "Bear", of every kind of dogtag. Barters take any kind of the right side.</summary>
+        [JsonPropertyName("dogtags")]
+        public Dictionary<string, string> Dogtags { get; set; } = new Dictionary<string, string>();
+
         public static string ToJson(DetailsPayload p) => JsonSerializer.Serialize(p);
 
         /// <summary>Throws when the text is not a payload. No list in the result is null.</summary>
@@ -33,6 +37,7 @@ namespace MoreCheckmarks.Rules
             payload.Offers ??= new List<DetailsOffer>();
             payload.Rewards ??= new List<DetailsReward>();
             payload.Quests ??= new List<DetailsQuest>();
+            payload.Dogtags ??= new Dictionary<string, string>();
             foreach (var craft in payload.Crafts) craft.Items ??= new List<DetailsItem>();
             foreach (var offer in payload.Offers) offer.Price ??= new List<DetailsItem>();
             foreach (var quest in payload.Quests) quest.Gates ??= new List<Gate>();
@@ -48,6 +53,18 @@ namespace MoreCheckmarks.Rules
         /// <summary>Needed for a craft, but not used up.</summary>
         [JsonPropertyName("tool"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool Tool { get; set; }
+
+        /// <summary>So much of one item is used up, in percent. 0 for whole items.</summary>
+        [JsonPropertyName("percent"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Percent { get; set; }
+
+        /// <summary>For dogtags only: "Usec", "Bear" or "Any".</summary>
+        [JsonPropertyName("side"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public string Side { get; set; }
+
+        /// <summary>The lowest level a dogtag may have.</summary>
+        [JsonPropertyName("from"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int FromLevel { get; set; }
     }
 
     /// <summary>What has to be done before a recipe or an offer can be used.</summary>
@@ -115,6 +132,12 @@ namespace MoreCheckmarks.Rules
 
         public const string Unlock = "unlock";
 
+        /// <summary>So many more quests of a trader.</summary>
+        public const string MoreQuests = "quests";
+
+        /// <summary>A quest that has to fail.</summary>
+        public const string Failed = "failed";
+
         /// <summary>Known to the game only.</summary>
         public const string Other = "other";
 
@@ -123,11 +146,15 @@ namespace MoreCheckmarks.Rules
 
         [JsonPropertyName("kind")] public string Kind { get; set; }
 
-        /// <summary>A trader, a type of hideout area or a skill.</summary>
+        /// <summary>A trader, a type of hideout area, a skill or a quest.</summary>
         [JsonPropertyName("of"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public string Target { get; set; }
 
         [JsonPropertyName("n"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public double Value { get; set; }
+
+        /// <summary>The quests that count for <see cref="MoreQuests"/> and were not completed yet.</summary>
+        [JsonPropertyName("any"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string> Counting { get; set; }
     }
 }

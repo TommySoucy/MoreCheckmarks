@@ -27,7 +27,8 @@ public class DetailsService(
     RewardHelper rewardHelper,
     SharedAssortUnlockHelper sharedAssortUnlockHelper,
     TradersTable tradersTable,
-    HideoutTable hideoutTable)
+    HideoutTable hideoutTable,
+    TemplateTable templateTable)
 {
     private const string Started = "Started";
     private const string Success = "Success";
@@ -46,7 +47,7 @@ public class DetailsService(
         {
             try
             {
-                payload.Quests.Add(DetailsOf(quest));
+                payload.Quests.Add(DetailsOf(quest, profile));
                 AddRewards(payload, quest, profile);
             }
             catch (Exception ex)
@@ -57,19 +58,27 @@ public class DetailsService(
 
         AddCrafts(payload, profile, Unlocks(quests), named);
         AddOffers(payload, profile, named);
+        AddDogtags(payload);
         payload.Ready = true;
         return payload;
     }
 
-    private static DetailsQuest DetailsOf(Quest quest)
+    private DetailsQuest DetailsOf(Quest quest, PmcData profile)
     {
         var details = new DetailsQuest { Id = quest.Id, TraderId = quest.TraderId };
         foreach (var condition in quest.Conditions.AvailableForStart ?? [])
         {
             switch (condition.ConditionType)
             {
-                case "Quest":
                 case "PrestigeLevel":
+                    break;
+                case "Quest":
+                    // The others are sent with the needs.
+                    if (NeedsService.HasToFail(condition))
+                        details.Gates.AddRange(NeedsService.Targets(condition).Select(target => new Gate { Kind = Gate.Failed, Target = target }));
+                    break;
+                case "GlobalVariableValue":
+                    if (VariableGate(condition, quest, profile) is { } gate) details.Gates.Add(gate);
                     break;
                 case "Level":
                     details.Gates.Add(new Gate { Kind = Gate.PlayerLevel, Value = Reached(condition) });
@@ -84,12 +93,38 @@ public class DetailsService(
                     });
                     break;
                 default:
-                    details.Gates.Add(new Gate { Kind = Gate.Story });
+                    details.Gates.Add(Unknown(quest));
                     break;
             }
         }
 
         return details;
+    }
+
+    private static Gate Unknown(Quest quest) => new() { Kind = quest.IsStoryQuest == true ? Gate.Story : Gate.Other };
+
+    /// <summary>
+    /// Most quests of traders open after so many others of the same trader. The game adds up a group of variables
+    /// for that, one for each completed quest (QuestVariableHelper). Null when the number is reached.
+    /// </summary>
+    private Gate? VariableGate(QuestCondition condition, Quest quest, PmcData profile)
+    {
+        var target = NeedsService.Targets(condition)[0];
+        var variables = profile.Variables;
+        int ValueOf(MongoId id) => variables != null && variables.TryGetValue(id, out var value) ? value : 0;
+
+        var members = templateTable.VariableGroups.FirstOrDefault(entry => entry.Id == target)?.Variables;
+        var missing = (condition.Value ?? 0) - (members?.Sum(ValueOf) ?? ValueOf(target));
+        if (condition.CompareMethod == ">=" ? missing <= 0 : missing == 0) return null;
+
+        if (condition.CompareMethod != ">=" || !templateTable.QuestVariables.TryGetValue(target, out var group) || group.Quests.Count == 0)
+            return Unknown(quest);
+
+        return new Gate
+        {
+            Kind = Gate.MoreQuests, Target = quest.TraderId, Value = missing,
+            Counting = group.Quests.Where(pair => ValueOf(pair.Value) == 0).Select(pair => pair.Key.ToString()).ToList()
+        };
     }
 
     /// <summary>The number that has to be reached. "More than 9" is 10, for levels.</summary>
@@ -167,18 +202,27 @@ public class DetailsService(
         {
             try
             {
+                var version = profile.Info?.GameVersion ?? "";
+                if (recipe.Requirements.Any(r => r.Type == "GameVersion" && r.GameVersions?.Contains(version) == false)) continue;
+
+                // Some recipes ask for a quest without being marked as locked.
+                var asked = recipe.Requirements.FirstOrDefault(requirement => requirement.Type == "QuestComplete");
                 var craft = new DetailsCraft
                 {
                     Product = needsService.KnownItem(recipe.EndProduct),
                     Amount = recipe.Count,
                     Area = (int)recipe.AreaType,
                     Seconds = recipe.ProductionTime,
-                    Locked = recipe.Locked && !unlocked.Contains(recipe.Id)
+                    Locked = (recipe.Locked || asked != null) && !unlocked.Contains(recipe.Id)
                 };
                 if (craft.Locked && unlocks.TryGetValue(recipe.Id, out var unlock) && named.Contains(unlock.Quest))
                 {
                     craft.QuestId = unlock.Quest;
                     craft.OnStart = unlock.OnStart;
+                }
+                else if (craft.Locked && asked?.QuestId is { } quest && named.Contains(quest))
+                {
+                    craft.QuestId = quest;
                 }
 
                 foreach (var requirement in recipe.Requirements)
@@ -191,6 +235,15 @@ public class DetailsService(
                     {
                         Add(craft.Items, needsService.KnownItem(requirement.TemplateId!.Value), requirement.Count ?? 1,
                             requirement.Type == "Tool");
+                    }
+                    else if (requirement.Type == "Resource")
+                    {
+                        var id = needsService.KnownItem(requirement.TemplateId!.Value);
+                        var full = templateTable.Items[id].Properties?.MaxResource is > 0 and var most ? most : 100;
+                        craft.Items.Add(new DetailsItem
+                        {
+                            Id = id, Amount = 1, Percent = (int)Math.Ceiling(100d * (requirement.Resource ?? 0) / full)
+                        });
                     }
                 }
 
@@ -205,7 +258,7 @@ public class DetailsService(
 
     private static void Add(List<DetailsItem> items, string id, int amount, bool tool)
     {
-        var same = items.Find(item => item.Id == id && item.Tool == tool);
+        var same = items.Find(item => item.Id == id && item.Tool == tool && item.Percent == 0);
         if (same != null)
             same.Amount += amount;
         else
@@ -229,15 +282,18 @@ public class DetailsService(
                     {
                         TraderId = traderId, Level = offer.Level, Product = needsService.ProductOf(offer)
                     };
-                    var totals = new Dictionary<string, double>();
-                    foreach (var part in offer.Price)
+                    foreach (var parts in offer.Price.GroupBy(part => (part.Template, part.Side, part.Level)))
                     {
-                        var id = needsService.KnownItem(part.Template);
-                        totals[id] = totals.GetValueOrDefault(id) + (part.Count ?? 0);
+                        var totals = new Dictionary<string, double>
+                        {
+                            [needsService.KnownItem(parts.Key.Template)] = parts.Sum(part => part.Count ?? 0)
+                        };
+                        details.Price.AddRange(NeedsService.Items(totals).Select(item => new DetailsItem
+                        {
+                            Id = item.Id, Amount = item.Amount, Side = parts.Key.Side?.ToString(), FromLevel = parts.Key.Level ?? 0
+                        }));
                     }
 
-                    details.Price = NeedsService.Items(totals)
-                        .Select(item => new DetailsItem { Id = item.Id, Amount = item.Amount }).ToList();
                     if (details.Price.Count == 0) continue;
 
                     Lock(details, offer.Id, links, profile, named);
@@ -248,6 +304,19 @@ public class DetailsService(
                     Skipped($"offer of {traderId}", offer.Id, ex);
                 }
             }
+        }
+    }
+
+    private void AddDogtags(DetailsPayload payload)
+    {
+        foreach (var (id, item) in templateTable.Items)
+        {
+            if (item.Properties?.DogTagQualities != true) continue;
+
+            // Nothing else in the data tells the side.
+            var side = item.Name?.Contains("bear", StringComparison.OrdinalIgnoreCase) == true ? "Bear" :
+                item.Name?.Contains("usec", StringComparison.OrdinalIgnoreCase) == true ? "Usec" : null;
+            if (side != null) payload.Dogtags[id] = side;
         }
     }
 
