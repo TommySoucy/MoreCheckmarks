@@ -13,7 +13,6 @@ public class PackagingTests
     private static readonly string[] RequiredFiles =
     {
         "BepInEx/plugins/MoreCheckmarks/MoreCheckmarks.dll",
-        "BepInEx/plugins/MoreCheckmarks/MoreCheckmarksAssets",
         "SPT_Runtime/user/mods/MoreCheckmarksBackend/MoreCheckmarksBackend.dll",
         "SPT_Runtime/user/mods/MoreCheckmarksBackend/MoreCheckmarksBackend.deps.json",
         "SPT_Runtime/user/mods/MoreCheckmarksBackend/quest-id-reference.txt"
@@ -51,7 +50,6 @@ public class PackagingTests
 
     [Theory]
     [InlineData("BepInEx/plugins/MoreCheckmarks/MoreCheckmarks.dll")]
-    [InlineData("BepInEx/plugins/MoreCheckmarks/MoreCheckmarksAssets")]
     [InlineData("SPT_Runtime/user/mods/MoreCheckmarksBackend/MoreCheckmarksBackend.dll")]
     public void MissingRequiredFileFailsInsteadOfPublishingPartialArchive(string missingFile)
     {

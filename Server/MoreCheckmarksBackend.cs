@@ -37,7 +37,7 @@ public record ModMetadata : IModMetadata
     // said 2.2.0 while this said 2.3.0).
     public SemanticVersioning.Version Version { get; init; } =
         new(typeof(ModMetadata).Assembly.GetName().Version!.ToString(3));
-    public SemanticVersioning.Range SptVersion { get; init; } = new("~4.1.0");
+    public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
 
     public bool HasPrepatcher { get; init; }
     public List<string>? Incompatibilities { get; init; }
@@ -55,6 +55,7 @@ public class MoreCheckmarksServer(
     CustomStaticRouter customStaticRouter,
     ProfileHelper profileHelper,
     QuestHelper questHelper,
+    QuestAvailabilityHelper questAvailabilityHelper,
     // 4.1 dropped ConfigServer.GetConfig<T>() and DatabaseServer.GetTables(); configs and tables
     // are injected directly instead.
     QuestConfig questConfig,
@@ -228,7 +229,7 @@ public class MoreCheckmarksServer(
         {
             return true;
         }
-        if (modConfig.HideInactiveEventQuests && !questHelper.ShowEventQuestToPlayer(questId))
+        if (modConfig.HideInactiveEventQuests && !questAvailabilityHelper.ShowEventQuestToPlayer(questId))
         {
             return true;
         }
@@ -254,9 +255,17 @@ public class MoreCheckmarksServer(
 
             foreach (var quest in questHelper.GetQuestsFromDb())
             {
-                var name = string.IsNullOrEmpty(quest.QuestName) ? quest.Name : quest.QuestName;
+                // 5.0 keeps the display name in the quest's own locale block; Name is only a locale key.
+                if (quest.Localization == null
+                    || !quest.Localization.TryGetValue("en", out var locale)
+                    || !locale.TryGetValue($"{quest.Id} name", out var name)
+                    || string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
                 var trader = traderNames.TryGetValue(quest.TraderId, out var tn) ? tn : quest.TraderId.ToString();
-                lines.Add($"{name} [{trader}] = {quest.Id}");
+                // Trimmed: some names end in a line break, which would split the entry over two lines.
+                lines.Add($"{name.Trim()} [{trader}] = {quest.Id}");
             }
 
             lines.Sort(StringComparer.OrdinalIgnoreCase);

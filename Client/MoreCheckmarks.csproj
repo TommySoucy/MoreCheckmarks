@@ -1,58 +1,36 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Single source of truth for the mod version. Feeds the assembly version and, through
+       PluginInfo.g.cs (see GeneratePluginInfo below), [BepInPlugin]. -->
   <PropertyGroup>
-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
-    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-    <ProjectGuid>{1C987E9F-C3DF-456E-A956-CE3A11E960A7}</ProjectGuid>
-    <OutputType>Library</OutputType>
-    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <ModVersion>4.0.0</ModVersion>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <RootNamespace>MoreCheckmarks</RootNamespace>
     <AssemblyName>MoreCheckmarks</AssemblyName>
-    <TargetFramework>net472</TargetFramework>
-    <FileAlignment>512</FileAlignment>
-    <Deterministic>true</Deterministic>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
-    <!-- Don't generate PDB files -->
+    <Version>$(ModVersion)</Version>
+    <!-- Don't generate PDB or deps.json files -->
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
-    <!-- Don't copy app.config or runtime assemblies -->
-    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
-    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <DisableFastUpToDateCheck>false</DisableFastUpToDateCheck>
-    <!-- Prevent copying .NET Framework facade assemblies -->
-    <ExcludeDeploymentUrl>true</ExcludeDeploymentUrl>
-    <!-- OutputPath below is already the final BepInEx layout - don't append net472/ to it. -->
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- OutputPath below is already the final BepInEx layout - don't append net10.0/ to it. -->
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <!-- Properties\AssemblyInfo.cs owns the assembly attributes; the SDK must not also emit them. -->
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- Everything is referenced from the SPT install, so no package feed is needed. -->
+    <RestoreSources>$(MSBuildProjectDirectory)</RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+    <!-- The interop assemblies disagree about versions. -->
+    <NoWarn>$(NoWarn);CS1701;CS1702;MSB3277</NoWarn>
   </PropertyGroup>
-  
+
   <!-- Plugin path written once, mirroring <ServerModDir> in the server project.
-       Must precede the OutputPath definitions below: MSBuild evaluates properties top-down. -->
+       Must precede OutputPath: MSBuild evaluates properties top-down. -->
   <PropertyGroup>
     <ClientPluginDir>BepInEx\plugins\MoreCheckmarks</ClientPluginDir>
     <DistDir>$(MSBuildProjectDirectory)\..\dist</DistDir>
-  </PropertyGroup>
-
-  <!-- Build output goes to dist folder, matching SPT/BepInEx structure -->
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <Optimize>false</Optimize>
+    <!-- Build output goes to dist folder, matching SPT/BepInEx structure -->
     <OutputPath>$(DistDir)\$(ClientPluginDir)\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <Optimize>true</Optimize>
-    <OutputPath>$(DistDir)\$(ClientPluginDir)\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
-  
-  <!-- Single source of truth for the mod version. Consumed by PluginInfo.g.cs (see
-       GeneratePluginInfo below), which feeds [BepInPlugin] and the assembly version. -->
-  <PropertyGroup>
-    <ModVersion>3.0.0</ModVersion>
   </PropertyGroup>
 
   <!--
@@ -61,90 +39,34 @@
       2. the SPTPATH environment variable
       3. three directories up - this repo is expected to live at <SPT>/moddev/MoreCheckmarks
     Keep this relative so the project stays buildable for everyone, not just one machine.
+    The install must have been started once: BepInEx generates interop\ on first launch.
   -->
   <PropertyGroup>
     <SPTPath Condition="'$(SPTPath)' == '' AND '$(SPTPATH)' != ''">$(SPTPATH)</SPTPath>
     <SPTPath Condition="'$(SPTPath)' == ''">$(MSBuildProjectDirectory)\..\..\..</SPTPath>
-    <EftManaged>$(SPTPath)\EscapeFromTarkov_Data\Managed</EftManaged>
+    <Interop>$(SPTPath)\BepInEx\interop</Interop>
     <BepInExCore>$(SPTPath)\BepInEx\core</BepInExCore>
-    <SptPlugins>$(SPTPath)\BepInEx\plugins\spt</SptPlugins>
+    <SptPlugins>$(SPTPath)\BepInEx\plugins\sptushonka</SptPlugins>
   </PropertyGroup>
 
-  
   <!-- Sources come from the SDK's **/*.cs glob. The generated version file is written under
        obj/ (outside the glob) and included explicitly, so a fresh clone compiles before the
        file exists on disk. -->
   <ItemGroup>
     <Compile Include="$(IntermediateOutputPath)PluginInfo.g.cs" />
   </ItemGroup>
-  
-  <!-- Assets to copy alongside the DLL (Config.json no longer needed - using BepInEx config) -->
-  <ItemGroup>
-    <Content Include="Assets\MoreCheckmarksAssets">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>MoreCheckmarksAssets</Link>
-    </Content>
-  </ItemGroup>
-  
+
   <!-- Reference assemblies - Private=false prevents copying to output -->
   <ItemGroup>
-    <Reference Include="0Harmony">
-      <HintPath>$(BepInExCore)\0Harmony.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>$(EftManaged)\Assembly-CSharp.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="BepInEx">
-      <HintPath>$(BepInExCore)\BepInEx.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Comfort">
-      <HintPath>$(EftManaged)\Comfort.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Newtonsoft.Json">
-      <HintPath>$(EftManaged)\Newtonsoft.Json.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Sirenix.Serialization">
-      <HintPath>$(EftManaged)\Sirenix.Serialization.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="spt-common">
-      <HintPath>$(SptPlugins)\spt-common.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="System">
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Unity.TextMeshPro">
-      <HintPath>$(EftManaged)\Unity.TextMeshPro.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine">
-      <HintPath>$(EftManaged)\UnityEngine.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.AssetBundleModule">
-      <HintPath>$(EftManaged)\UnityEngine.AssetBundleModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.CoreModule">
-      <HintPath>$(EftManaged)\UnityEngine.CoreModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.UI">
-      <HintPath>$(EftManaged)\UnityEngine.UI.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
+    <Reference Include="$(Interop)\*.dll" Exclude="$(Interop)\__*.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\0Harmony.dll;$(BepInExCore)\BepInEx.Core.dll;$(BepInExCore)\BepInEx.Unity.Common.dll;$(BepInExCore)\BepInEx.Unity.IL2CPP.dll;$(BepInExCore)\Il2CppInterop.Common.dll;$(BepInExCore)\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(SptPlugins)\SPTushonka.Common.dll;$(SptPlugins)\SPTushonka.Reflection.dll" Private="false" />
   </ItemGroup>
 
   <!-- Without this, a wrong SPTPath surfaces as dozens of "type not found" errors. -->
   <Target Name="ValidateSptPath" BeforeTargets="BeforeBuild">
-    <Error Condition="!Exists('$(EftManaged)\Assembly-CSharp.dll')"
-           Text="Assembly-CSharp.dll not found under '$(EftManaged)'. Set the SPT install root with -p:SPTPath=&lt;path&gt; or the SPTPATH environment variable." />
+    <Error Condition="!Exists('$(Interop)\Assembly-CSharp.dll')"
+           Text="Assembly-CSharp.dll not found under '$(Interop)'. Set the SPT install root with -p:SPTPath=&lt;path&gt; or the SPTPATH environment variable, and start that install once." />
   </Target>
 
   <!-- Generate the version constant so [BepInPlugin] and $(ModVersion) cannot drift apart. -->
@@ -153,26 +75,13 @@
                       Lines="// Generated by the GeneratePluginInfo target - do not edit.%0Anamespace MoreCheckmarks { internal static class PluginInfo { public const string Version = &quot;$(ModVersion)&quot;%3B } }"
                       Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
-  
-  <!-- Clean up unwanted files from output (System.*.dll facade assemblies) -->
-  <Target Name="CleanupOutput" AfterTargets="Build">
-    <ItemGroup>
-      <FilesToDelete Include="$(OutputPath)System.*.dll" />
-      <FilesToDelete Include="$(OutputPath)*.pdb" />
-      <FilesToDelete Include="$(OutputPath)*.config" />
-      <FilesToDelete Include="$(OutputPath)Config.json" />
-    </ItemGroup>
-    <Delete Files="@(FilesToDelete)" ContinueOnError="true" />
-    <Message Text="Cleaned up $(OutputPath)" Importance="high" />
-  </Target>
-  
+
   <!--
     Debug: deploy straight into the local SPT install so the dev environment picks the plugin up.
-    Runs after CleanupOutput so the facade/pdb files it deletes are never deployed. Copies whatever
-    is staged rather than a fixed file list, so a new asset can't be silently left behind.
-    Matches CopyToSPT in the server project.
+    Copies whatever is staged rather than a fixed file list, so a new asset can't be silently
+    left behind. Matches CopyToSPT in the server project.
   -->
-  <Target Name="CopyToSPT" AfterTargets="CleanupOutput"
+  <Target Name="CopyToSPT" AfterTargets="Build"
           Condition="'$(Configuration)' == 'Debug' AND Exists('$(SPTPath)\BepInEx\plugins')">
     <ItemGroup>
       <_StagedPlugin Include="$(OutputPath)**\*" />
