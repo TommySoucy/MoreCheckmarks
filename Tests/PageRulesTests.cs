@@ -487,6 +487,15 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
+        public void Of_several_levels_only_the_highest_is_in_the_way()
+        {
+            Gate Loyalty(double level) => new Gate { Kind = Gate.Loyalty, Target = "Prapor", Value = level };
+            var setup = new PageSetup().Quest("a", gates: Loyalty(4)).Quest("b", before: new[] { "a" }, gates: Loyalty(3));
+
+            Assert.Equal(new[] { "needs Prapor LL4" }, QuestPath.To("b", setup.World()).Reasons.Where(t => t.Contains("LL")));
+        }
+
+        [Fact]
         public void A_circle_ends()
         {
             var setup = new PageSetup().Quest("a", before: new[] { "b" }).Quest("b", before: new[] { "a" });

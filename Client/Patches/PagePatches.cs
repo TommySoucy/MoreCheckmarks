@@ -46,8 +46,13 @@ namespace MoreCheckmarks.Patches
 
         public static int Runs;
 
-        /// <summary>The game holds the last one only on its side.</summary>
-        private static Il2CppSystem.Action _open;
+        /// <summary>
+        /// The game holds these only on its side, where the garbage collector of the mod does not see them. A window
+        /// to inspect an item keeps its button for as long as it is open, so more than the last one is kept.
+        /// </summary>
+        private static readonly Queue<Il2CppSystem.Action> Kept = new Queue<Il2CppSystem.Action>();
+
+        private const int MostKept = 64;
 
         protected override MethodBase GetTargetMethod() =>
             AccessTools.Method(typeof(ItemUiContext), nameof(ItemUiContext.GetItemContextInteractions));
@@ -66,18 +71,20 @@ namespace MoreCheckmarks.Patches
                 if (entries == null)
                     menu._dynamicInteractions = entries =
                         new Il2CppSystem.Collections.Generic.Dictionary<string, DynamicContextInteraction>();
-                _open = (Action)(() =>
+                Il2CppSystem.Action open = (Action)(() =>
                 {
                     try
                     {
-                        ItemPage.Open(item);
+                        ItemPage.OpenFromMenu(item);
                     }
                     catch (Exception e)
                     {
                         Tracker.LogOnce("Could not open the item page", e);
                     }
                 });
-                entries[Id] = new DynamicContextInteraction(Id, Texts.Details, _open, null, null, null);
+                Kept.Enqueue(open);
+                if (Kept.Count > MostKept) Kept.Dequeue();
+                entries[Id] = new DynamicContextInteraction(Id, Texts.Details, open, null, null, null);
             }
             catch (Exception e)
             {

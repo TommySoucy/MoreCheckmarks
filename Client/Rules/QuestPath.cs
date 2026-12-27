@@ -17,10 +17,10 @@ namespace MoreCheckmarks.Rules
         public static Way To(string questId, PageWorld world)
         {
             var before = Before(questId, world.Quests);
-            var reasons = new List<string>();
+            var reasons = new Reasons();
             AddReasons(reasons, questId, world);
             foreach (var id in before) AddReasons(reasons, id, world);
-            return new Way(before, reasons);
+            return new Way(before, reasons.Texts);
         }
 
         /// <summary>A quest missing from <paramref name="unfinished"/> is finished.</summary>
@@ -58,8 +58,9 @@ namespace MoreCheckmarks.Rules
             {
                 if (!world.Quests.TryGetValue(id, out var quest)) continue;
 
-                var reasons = new List<string>();
-                AddReasons(reasons, id, world);
+                var found = new Reasons();
+                AddReasons(found, id, world);
+                var reasons = found.Texts;
                 var title = TooltipText.Safe(NeedsBuilder.LabelOf(quest));
                 var nameless = string.IsNullOrEmpty(quest.Name);
                 if (nameless && hidden && steps[steps.Count - 1].Title == title)
@@ -87,7 +88,7 @@ namespace MoreCheckmarks.Rules
             world.StatusOf(questId) is "Started" or "AvailableForFinish" ? Texts.Accepted : Texts.ReadyToAccept;
 
         /// <summary>Adds what blocks this quest itself, besides other quests.</summary>
-        private static void AddReasons(List<string> reasons, string questId, PageWorld world)
+        private static void AddReasons(Reasons reasons, string questId, PageWorld world)
         {
             if (!world.Quests.TryGetValue(questId, out var quest) || quest.Time == NeedTime.Now) return;
 
@@ -96,27 +97,54 @@ namespace MoreCheckmarks.Rules
             {
                 foreach (var gate in details.Gates)
                 {
-                    if (gate != null && !IsMet(gate, world)) AddOnce(reasons, TextOf(gate, world));
+                    if (gate != null && !IsMet(gate, world)) reasons.Add(gate, world);
                 }
 
                 // The game's data does not name this one.
                 if (details.TraderId != null && world.Traders.TryGetValue(details.TraderId, out var trader) && !trader.Unlocked)
-                    AddOnce(reasons, TextOf(new Gate { Kind = Gate.Unlock, Target = details.TraderId }, world));
+                    reasons.Add(new Gate { Kind = Gate.Unlock, Target = details.TraderId }, world);
             }
             else if (quest.OtherGate)
             {
                 // Without the answer of the server, all that is known is that something blocks it.
-                AddOnce(reasons, quest.Story ? Texts.WaitsOnStory : Texts.NotOpenYet);
+                reasons.Add(quest.Story ? Texts.WaitsOnStory : Texts.NotOpenYet);
             }
 
-            if (world.StatusOf(questId) == "AvailableAfter") AddOnce(reasons, Texts.OpensLater);
+            if (world.StatusOf(questId) == "AvailableAfter") reasons.Add(Texts.OpensLater);
             if (quest.Prerequisites != null && quest.Prerequisites.Exists(world.ExcludedQuests.Contains))
-                AddOnce(reasons, Texts.DeadEnd);
+                reasons.Add(Texts.DeadEnd);
         }
 
-        private static void AddOnce(List<string> reasons, string text)
+        /// <summary>Each once, and of several levels of the same thing only the highest.</summary>
+        private sealed class Reasons
         {
-            if (!reasons.Contains(text)) reasons.Add(text);
+            private readonly Dictionary<(string Kind, string Target), (int Place, double Value)> _gates =
+                new Dictionary<(string Kind, string Target), (int Place, double Value)>();
+
+            public readonly List<string> Texts = new List<string>();
+
+            public void Add(Gate gate, PageWorld world)
+            {
+                var key = (gate.Kind, gate.Target);
+                var text = TextOf(gate, world);
+                if (!_gates.TryGetValue(key, out var known))
+                {
+                    if (Texts.Contains(text)) return;
+
+                    _gates.Add(key, (Texts.Count, gate.Value));
+                    Texts.Add(text);
+                }
+                else if (gate.Value > known.Value)
+                {
+                    _gates[key] = (known.Place, gate.Value);
+                    Texts[known.Place] = text;
+                }
+            }
+
+            public void Add(string text)
+            {
+                if (!Texts.Contains(text)) Texts.Add(text);
+            }
         }
 
         private static bool IsMet(Gate gate, PageWorld world)

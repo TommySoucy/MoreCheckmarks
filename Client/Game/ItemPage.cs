@@ -126,7 +126,8 @@ namespace MoreCheckmarks.Game
         private static void OpenUnderMouse()
         {
             var events = EventSystem.current;
-            if (!events) return;
+            // While a mouse button is down, the player may be dragging the item.
+            if (!events || UnityInput.Current.GetMouseButton(0)) return;
 
             var hits = new Il2CppSystem.Collections.Generic.List<RaycastResult>();
             events.RaycastAll(new PointerEventData(events) { position = UnityInput.Current.mousePosition }, hits);
@@ -164,6 +165,7 @@ namespace MoreCheckmarks.Game
                 ChainClicked = ToggleChain,
                 CloseClicked = () => _closeDue = true
             };
+            ShowWindows(false);
             Draw(EUISoundType.MenuInspectorWindowOpen);
             _view.Update();
             Tracker.Debug($"Item page opened in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:0.00} ms");
@@ -209,9 +211,43 @@ namespace MoreCheckmarks.Game
             Trail.Clear();
             if (view == null) return;
 
+            ShowWindows(true);
             view.Destroy();
             PagePictures.Forget();
             Play(EUISoundType.MenuInspectorWindowClose);
+        }
+
+        /// <summary>
+        /// "Details" is also a button in the window to inspect an item. After a click there the game takes all
+        /// buttons away, so that window closes, as it does for the game's own buttons.
+        /// </summary>
+        public static void OpenFromMenu(Item item)
+        {
+            var windows = ItemUiContext.Instance ? ItemUiContext.Instance._infoWindowsContainer : null;
+            if (windows)
+            {
+                foreach (var window in windows.GetComponentsInChildren<InfoWindow>())
+                {
+                    if (window._item != null && window._item.Pointer == item.Pointer) window.Close();
+                }
+            }
+
+            Open(item);
+        }
+
+        /// <summary>
+        /// The windows of the game, such as the one to inspect an item, lie above the page together with the bar at
+        /// the bottom. They stay open and come back afterwards.
+        /// </summary>
+        private static void ShowWindows(bool show)
+        {
+            var windows = ItemUiContext.Instance ? ItemUiContext.Instance._infoWindowsContainer : null;
+            if (!windows) return;
+
+            var group = windows.GetComponent<CanvasGroup>();
+            if (!group) group = windows.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = show ? 1 : 0;
+            group.interactable = group.blocksRaycasts = show;
         }
 
         /// <summary>Another object as soon as the player goes to another screen, dies or leaves the raid.</summary>
