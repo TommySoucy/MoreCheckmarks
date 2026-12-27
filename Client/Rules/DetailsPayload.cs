@@ -113,6 +113,11 @@ namespace MoreCheckmarks.Rules
         public const string Area = "area";
         public const string Skill = "skill";
 
+        public const string Unlock = "unlock";
+
+        /// <summary>Known to the game only.</summary>
+        public const string Other = "other";
+
         /// <summary>Everything the player cannot look up.</summary>
         public const string Story = "story";
 

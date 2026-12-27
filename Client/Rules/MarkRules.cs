@@ -5,9 +5,9 @@ namespace MoreCheckmarks.Rules
     /// <summary>Picks the checkmark of an item.</summary>
     public static class MarkRules
     {
-        private const string Roubles = "5449016a4bdc2d6f028b456f";
-        private const string Dollars = "5696686a4bdc2da3298b456a";
-        private const string Euros = "569668774bdc2da2298b4568";
+        internal const string Roubles = "5449016a4bdc2d6f028b456f";
+        internal const string Dollars = "5696686a4bdc2da3298b456a";
+        internal const string Euros = "569668774bdc2da2298b4568";
 
         /// <param name="ownedOf">The owned counts of another item that a flexible need accepts.</param>
         /// <param name="gameSaysNeeded">The game itself marks this copy for an accepted quest.</param>
@@ -86,16 +86,23 @@ namespace MoreCheckmarks.Rules
             {
                 if (need.Time != NeedTime.Now || !StateRules.CanFill(need.Fir, copyIsFir, s)) continue;
 
-                var firOnly = need.Fir && s.Fir == FirMode.FollowEachNeed;
-                long have = 0;
-                foreach (var accepted in need.ItemIds)
-                {
-                    var counts = accepted == itemId ? owned : ownedOf(accepted);
-                    have += firOnly ? counts.Fir : counts.Total;
-                    if (have >= need.Amount) break;
-                }
+                if (!IsCovered(need, itemId, owned, ownedOf, s)) return true;
+            }
 
-                if (have < need.Amount) return true;
+            return false;
+        }
+
+        /// <summary>Whether the accepted items are enough together.</summary>
+        internal static bool IsCovered(FlexibleNeed need, string itemId, Owned owned, Func<string, Owned> ownedOf,
+            RuleSettings s)
+        {
+            var firOnly = need.Fir && s.Fir == FirMode.FollowEachNeed;
+            long have = 0;
+            foreach (var accepted in need.ItemIds)
+            {
+                var counts = accepted == itemId ? owned : ownedOf(accepted);
+                have += firOnly ? counts.Fir : counts.Total;
+                if (have >= need.Amount) return true;
             }
 
             return false;

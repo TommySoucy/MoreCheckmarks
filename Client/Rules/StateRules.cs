@@ -1,5 +1,10 @@
+using System;
+
 namespace MoreCheckmarks.Rules
 {
+    /// <param name="All">Now and later together.</param>
+    public readonly record struct NeedTotals(long Now, long NowMissing, long All, long AllMissing);
+
     /// <summary>Compares what an item is needed for with what the player owns.</summary>
     public static class StateRules
     {
@@ -7,6 +12,12 @@ namespace MoreCheckmarks.Rules
         {
             public long Fir;
             public long Any;
+
+            public long Total => Fir + Any;
+
+            /// <summary>How many are still missing. Copies found in raid are set aside for the needs that ask for them.</summary>
+            public long MissingWith(Owned owned) => Math.Max(0, Fir - owned.Fir) +
+                                                    Math.Max(0, Any - (owned.Total - Math.Min(owned.Fir, Fir)));
 
             public bool CoveredBy(Owned owned) => owned.Fir >= Fir && owned.Total - Fir >= Any;
 
@@ -40,6 +51,13 @@ namespace MoreCheckmarks.Rules
         {
             Sum(uses, s, true, out _, out var all);
             return (all.Fir > 0 || all.Any > 0) && all.CoveredBy(owned);
+        }
+
+        /// <summary>The amounts that are needed and missing, from uses that are not off.</summary>
+        public static NeedTotals Totals(ItemUses uses, Owned owned, RuleSettings s)
+        {
+            Sum(uses, s, true, out var now, out var all);
+            return new NeedTotals(now.Total, now.MissingWith(owned), all.Total, all.MissingWith(owned));
         }
 
         internal static UseMode ModeOf(NeedSource source, RuleSettings s) =>

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace MoreCheckmarks.Rules
 {
     /// <summary>How the player stands with a trader.</summary>
-    public readonly record struct TraderState(int LoyaltyLevel, bool Unlocked, bool Disabled)
+    public readonly record struct TraderState(int LoyaltyLevel, bool Unlocked, bool Disabled, double Standing = 0)
     {
         /// <summary>A trader that is still locked has a loyalty level too, but sells nothing.</summary>
         public bool Sells(int level) => Unlocked && !Disabled && LoyaltyLevel >= level;
