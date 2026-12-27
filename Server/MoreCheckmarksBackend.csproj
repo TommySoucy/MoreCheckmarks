@@ -59,6 +59,7 @@
     <ItemGroup>
         <!-- The contract with the client, which compiles the same file. -->
         <Compile Include="..\Client\Rules\NeedsPayload.cs" Link="NeedsPayload.cs" />
+        <Compile Include="..\Client\Rules\DetailsPayload.cs" Link="DetailsPayload.cs" />
     </ItemGroup>
 
     <ItemGroup>

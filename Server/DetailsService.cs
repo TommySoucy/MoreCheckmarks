@@ -1,0 +1,295 @@
+using MoreCheckmarks.Rules;
+using SPTarkov.Common.Models.Logging;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Extensions;
+using SPTarkov.Server.Core.Helpers.Commerce;
+using SPTarkov.Server.Core.Helpers.Profile;
+using SPTarkov.Server.Core.Helpers.Quest;
+using SPTarkov.Server.Core.Helpers.Traders;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+
+namespace MoreCheckmarks;
+
+/// <summary>
+/// Collects what an item page shows besides the needs: whole recipes, offers with their price, quest rewards
+/// and what blocks a quest. Only reads the database.
+/// </summary>
+[Injectable(InjectionType.Singleton)]
+public class DetailsService(
+    ISptLogger<DetailsService> logger,
+    NeedsService needsService,
+    ProfileHelper profileHelper,
+    QuestHelper questHelper,
+    RewardHelper rewardHelper,
+    SharedAssortUnlockHelper sharedAssortUnlockHelper,
+    TradersTable tradersTable,
+    HideoutTable hideoutTable)
+{
+    private const string Started = "Started";
+    private const string Success = "Success";
+
+    public DetailsPayload Build(MongoId sessionId)
+    {
+        var payload = new DetailsPayload();
+        var profile = profileHelper.GetPmcProfile(sessionId);
+        var needs = needsService.Build(sessionId);
+        if (profile == null || !needs.Ready) return payload;
+
+        // The needs already leave out finished quests and those that never count.
+        var named = needs.Quests.Where(quest => quest.HasName).Select(quest => quest.Id).ToHashSet();
+        var quests = questHelper.GetQuestsFromDb();
+        foreach (var quest in quests.Where(quest => named.Contains(quest.Id)))
+        {
+            try
+            {
+                payload.Quests.Add(DetailsOf(quest));
+                AddRewards(payload, quest, profile);
+            }
+            catch (Exception ex)
+            {
+                Skipped("details of quest", quest.Id, ex);
+            }
+        }
+
+        AddCrafts(payload, profile, Unlocks(quests), named);
+        AddOffers(payload, profile, named);
+        payload.Ready = true;
+        return payload;
+    }
+
+    private static DetailsQuest DetailsOf(Quest quest)
+    {
+        var details = new DetailsQuest { Id = quest.Id, TraderId = quest.TraderId };
+        foreach (var condition in quest.Conditions.AvailableForStart ?? [])
+        {
+            switch (condition.ConditionType)
+            {
+                case "Quest":
+                case "PrestigeLevel":
+                    break;
+                case "Level":
+                    details.Gates.Add(new Gate { Kind = Gate.PlayerLevel, Value = Reached(condition) });
+                    break;
+                case "TraderLoyalty":
+                case "TraderStanding":
+                    details.Gates.Add(new Gate
+                    {
+                        Kind = condition.ConditionType == "TraderLoyalty" ? Gate.Loyalty : Gate.Standing,
+                        Target = NeedsService.Targets(condition)[0],
+                        Value = Reached(condition)
+                    });
+                    break;
+                default:
+                    details.Gates.Add(new Gate { Kind = Gate.Story });
+                    break;
+            }
+        }
+
+        return details;
+    }
+
+    /// <summary>The number that has to be reached. "More than 9" is 10, for levels.</summary>
+    private static double Reached(QuestCondition condition) =>
+        (condition.Value ?? 0) + (condition.CompareMethod == ">" && condition.ConditionType != "TraderStanding" ? 1 : 0);
+
+    private void AddRewards(DetailsPayload payload, Quest quest, PmcData profile)
+    {
+        foreach (var moment in new[] { Started, Success })
+        {
+            if (quest.Rewards == null || !quest.Rewards.TryGetValue(moment, out var rewards)) continue;
+
+            var totals = new Dictionary<string, double>();
+            foreach (var reward in rewards ?? [])
+            {
+                if (reward.Type != RewardType.Item || reward.Items == null || reward.Unknown == true || reward.IsHidden == true
+                    || !rewardHelper.RewardIsForGameEdition(reward, profile.Info?.GameVersion ?? "")) continue;
+
+                // Parts of a weapon or of armour are items of their own, with a parent in the same reward.
+                var ids = reward.Items.Select(item => item.Id.ToString()).ToHashSet();
+                foreach (var item in reward.Items)
+                {
+                    if (item.ParentId != null && ids.Contains(item.ParentId)) continue;
+
+                    var id = needsService.KnownItem(item.Template);
+                    totals[id] = totals.GetValueOrDefault(id) + (item.Upd?.StackObjectsCount ?? 1);
+                }
+            }
+
+            foreach (var item in NeedsService.Items(totals))
+            {
+                payload.Rewards.Add(new DetailsReward
+                {
+                    QuestId = quest.Id, ItemId = item.Id, Amount = item.Amount, OnStart = moment == Started
+                });
+            }
+        }
+    }
+
+    /// <summary>The quest that unlocks each recipe, from all quests, also those that never count.</summary>
+    private Dictionary<MongoId, (MongoId Quest, bool OnStart)> Unlocks(List<Quest> quests)
+    {
+        var unlocks = new Dictionary<MongoId, (MongoId, bool)>();
+        foreach (var quest in quests)
+        {
+            foreach (var moment in new[] { Started, Success })
+            {
+                if (quest.Rewards == null || !quest.Rewards.TryGetValue(moment, out var rewards)) continue;
+
+                foreach (var reward in rewards ?? [])
+                {
+                    if (reward.Type != RewardType.ProductionScheme) continue;
+
+                    try
+                    {
+                        var recipes = rewardHelper.GetRewardProductionMatch(reward, quest.Id);
+                        if (recipes.Count == 1) unlocks.TryAdd(recipes[0].Id, (quest.Id, moment == Started));
+                    }
+                    catch (Exception ex)
+                    {
+                        Skipped("recipe of quest", quest.Id, ex);
+                    }
+                }
+            }
+        }
+
+        return unlocks;
+    }
+
+    private void AddCrafts(DetailsPayload payload, PmcData profile,
+        Dictionary<MongoId, (MongoId Quest, bool OnStart)> unlocks, HashSet<string> named)
+    {
+        var unlocked = profile.UnlockedInfo?.UnlockedProductionRecipe ?? [];
+        foreach (var recipe in hideoutTable.Production.Recipes)
+        {
+            try
+            {
+                var craft = new DetailsCraft
+                {
+                    Product = needsService.KnownItem(recipe.EndProduct),
+                    Amount = recipe.Count,
+                    Area = (int)recipe.AreaType,
+                    Seconds = recipe.ProductionTime,
+                    Locked = recipe.Locked && !unlocked.Contains(recipe.Id)
+                };
+                if (craft.Locked && unlocks.TryGetValue(recipe.Id, out var unlock) && named.Contains(unlock.Quest))
+                {
+                    craft.QuestId = unlock.Quest;
+                    craft.OnStart = unlock.OnStart;
+                }
+
+                foreach (var requirement in recipe.Requirements)
+                {
+                    if (requirement.Type == "Area")
+                    {
+                        craft.Level = requirement.RequiredLevel ?? 0;
+                    }
+                    else if (requirement.Type is "Item" or "Tool")
+                    {
+                        Add(craft.Items, needsService.KnownItem(requirement.TemplateId!.Value), requirement.Count ?? 1,
+                            requirement.Type == "Tool");
+                    }
+                }
+
+                payload.Crafts.Add(craft);
+            }
+            catch (Exception ex)
+            {
+                Skipped("recipe", recipe?.Id, ex);
+            }
+        }
+    }
+
+    private static void Add(List<DetailsItem> items, string id, int amount, bool tool)
+    {
+        var same = items.Find(item => item.Id == id && item.Tool == tool);
+        if (same != null)
+            same.Amount += amount;
+        else
+            items.Add(new DetailsItem { Id = id, Amount = amount, Tool = tool });
+    }
+
+    private void AddOffers(DetailsPayload payload, PmcData profile, HashSet<string> named)
+    {
+        foreach (var (traderId, assort) in needsService.Assorts())
+        {
+            var links = traderId == Traders.FENCE ? null : tradersTable[traderId]?.QuestAssort;
+            foreach (var offer in needsService.OffersOf(traderId, assort))
+            {
+                try
+                {
+                    var barter = offer.Price.Any(part => !NeedsService.IsMoney(part.Template));
+                    // Fence sells something else every few minutes.
+                    if (!barter && traderId == Traders.FENCE) continue;
+
+                    var details = new DetailsOffer
+                    {
+                        TraderId = traderId, Level = offer.Level, Product = needsService.ProductOf(offer)
+                    };
+                    var totals = new Dictionary<string, double>();
+                    foreach (var part in offer.Price)
+                    {
+                        var id = needsService.KnownItem(part.Template);
+                        totals[id] = totals.GetValueOrDefault(id) + (part.Count ?? 0);
+                    }
+
+                    details.Price = NeedsService.Items(totals)
+                        .Select(item => new DetailsItem { Id = item.Id, Amount = item.Amount }).ToList();
+                    if (details.Price.Count == 0) continue;
+
+                    Lock(details, offer.Id, links, profile, named);
+                    payload.Offers.Add(details);
+                }
+                catch (Exception ex)
+                {
+                    Skipped($"offer of {traderId}", offer.Id, ex);
+                }
+            }
+        }
+    }
+
+    /// <summary>As the server decides it itself when it leaves out what is locked (AssortHelper).</summary>
+    private void Lock(DetailsOffer details, MongoId offerId, Dictionary<string, Dictionary<MongoId, MongoId>>? links,
+        PmcData profile, HashSet<string> named)
+    {
+        if (links == null) return;
+
+        if (links.TryGetValue("achievement", out var achievements) && achievements.TryGetValue(offerId, out var achievement))
+        {
+            details.Locked = profile.Achievements?.ContainsKey(achievement) != true;
+            return;
+        }
+
+        foreach (var (moment, statuses) in Moments)
+        {
+            if (!links.TryGetValue(moment, out var quests) || !quests.TryGetValue(offerId, out var quest)) continue;
+
+            details.Locked = !statuses.Contains(profile.GetQuestStatus(quest))
+                             && !sharedAssortUnlockHelper.GetSharingQuests(quest)
+                                 .Any(other => statuses.Contains(profile.GetQuestStatus(other)))
+                             && !sharedAssortUnlockHelper.GetOfferUnlocks(offerId)
+                                 .Any(other => other.Statuses.Contains(profile.GetQuestStatus(other.QuestId)));
+            // Failing a quest is nothing to tell anyone to do.
+            if (details.Locked && moment != "fail" && named.Contains(quest))
+            {
+                details.QuestId = quest;
+                details.OnStart = moment == "started";
+            }
+
+            return;
+        }
+    }
+
+    private static readonly (string Moment, QuestStatusEnum[] Statuses)[] Moments =
+    [
+        ("started", [QuestStatusEnum.Started, QuestStatusEnum.AvailableForFinish, QuestStatusEnum.Success]),
+        ("success", [QuestStatusEnum.Success]),
+        ("fail", [QuestStatusEnum.Fail])
+    ];
+
+    private void Skipped(string what, string? id, Exception ex) =>
+        logger.Warning($"MoreCheckmarks: skipped {what} {id}: {ex.Message}");
+}
