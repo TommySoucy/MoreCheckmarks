@@ -55,9 +55,11 @@ Put the mouse on a checkmark to see a short summary: what you have, what you nee
 
 ![The short tooltip](Client/hub/example2.png)
 
-Hold the **details key** (Left Alt by default) to see every use: each quest and hideout level with its amount, crafts and barters.
+Hold the **details key** (Left Alt by default) for the detailed tooltip: quests and hideout levels with their amounts, crafts and barters. Each section shows up to 8 entries, then "+N more".
 
 ![The detailed tooltip](Client/hub/example3.png)
+
+A mark looks paler on a cell the game highlights, as on the bolts under the mouse in these two pictures.
 
 The details key works on any item, with or without a checkmark: hold it while the mouse is on the item, and the list is added under the item's name. An item with no uses, or one that is not searched yet, shows nothing extra.
 
@@ -76,8 +78,8 @@ Changes apply at once, also to checkmarks already on screen.
 |---|---|---|
 | **1. Look** | | |
 | Checkmarks show | When you need it / Why, then when | Colour by now or later, or by quest or hideout |
-| Tooltip | Clean / Detailed | Detailed makes the checkmark's tooltip always list everything |
-| Details key | Left Alt | Hold it to see every use of an item |
+| Tooltip | Clean / Detailed | "Detailed" shows the detailed tooltip on a checkmark without the key |
+| Details key | Left Alt | Hold it to see the detailed tooltip of an item |
 | **2. What counts** | | |
 | Look ahead | Now and later / Now only | "Now only" leaves out later quests and hideout levels, crafts above the level of your hideout area and barters above your loyalty level |
 | Found in raid | Follow each need / Ignore | "Follow each need" counts only found-in-raid items where a need asks for them. "Ignore" counts every copy |
@@ -99,8 +101,8 @@ Tick "Advanced settings" in the F12 menu to see these.
 | Setting | Values (default first) | What it does |
 |---|---|---|
 | Which wins | Quests first / Hideout first / Wishlist first | Which use decides the checkmark of an item with several |
-| Now colour | `#FFB52E` | Also the "would do" outline, in both styles |
-| Later colour | `#93A3B1` | |
+| Now colour | `#FFB52E` | Needed now in "When you need it", and the "would do" outline in both styles |
+| Later colour | `#93A3B1` | "When you need it" only |
 | Enough colour | `#5FD35F` | |
 | Wishlist colour | `#4FC3FF` | |
 | Quest colour | `#FFD83D` | "Why, then when" only |
@@ -140,7 +142,7 @@ Quests of the other faction, Arena quests and quests above your prestige level a
 
 ## Installation
 
-Needs **SPT 5.0.x**. Both halves are required: the plugin and the server mod.
+Needs **SPT 5.0.x**. The mod has two halves, a plugin and a server mod. Install both.
 
 1. Download the zip and extract it over your SPT folder.
 2. You should end up with:
@@ -149,7 +151,7 @@ Needs **SPT 5.0.x**. Both halves are required: the plugin and the server mod.
    - `SPT_Runtime/user/mods/MoreCheckmarksBackend/MoreCheckmarksBackend.deps.json`
    - `SPT_Runtime/user/mods/MoreCheckmarksBackend/quest-id-reference.txt`
 
-Without the server half, accepted quests and the hideout still work, but later quests, crafts and barters are missing, and the mod logs one error.
+If the server half is missing, accepted quests and the hideout still work, but later quests, crafts and barters are missing, and the mod logs one error.
 
 ---
 
@@ -173,7 +175,7 @@ Original mod by **TommySoucy**. SPT 4.0 port and new features by TommySoucy & Be
 **Requires SPT 5.0.x.** It does not run on SPT 4.1. Stay on v3.0.0 there.
 
 - New checkmarks: solid for needed now, outline for needed later or enough. A second style colours by quest or hideout.
-- New tooltips: a short summary by default, every use while you hold the details key, on any item.
+- New tooltips: a short summary by default, a detailed one while you hold the details key, on any item.
 - Amber outline for items that would do for a quest that takes any of several. Their amounts are no longer added to each item.
 - In a raid the name of loose loot is coloured, no longer "Take".
 - Checkmarks on screen update when your items, quests or hideout change.
