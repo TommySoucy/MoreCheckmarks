@@ -63,6 +63,11 @@ namespace MoreCheckmarks.Rules
         public UseMode Wishlist = UseMode.CheckmarkAndTooltip;
         public UseMode Crafts = UseMode.TooltipOnly;
         public UseMode Barters = UseMode.TooltipOnly;
+
+        /// <summary>The colours of the big line of a tooltip, as a text tag takes them.</summary>
+        public string NowColor = "#FFB52E";
+        public string LaterColor = "#93A3B1";
+        public string EnoughColor = "#5FD35F";
     }
 
     /// <summary>How many of one item the player has.</summary>

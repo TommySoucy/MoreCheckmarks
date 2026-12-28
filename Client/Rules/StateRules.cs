@@ -51,13 +51,6 @@ namespace MoreCheckmarks.Rules
             return all.CoveredBy(owned) ? ItemState.Enough : ItemState.Later;
         }
 
-        /// <summary>Whether there are needs, from uses that are not off, and all of them are covered.</summary>
-        public static bool AllCovered(ItemUses uses, Owned owned, RuleSettings s)
-        {
-            Sum(uses, s, true, out _, out var all);
-            return (all.Fir > 0 || all.Any > 0) && all.CoveredBy(owned);
-        }
-
         /// <summary>The amounts that are needed and missing, from uses that are not off.</summary>
         public static NeedTotals Totals(ItemUses uses, Owned owned, RuleSettings s)
         {

@@ -13,10 +13,20 @@ namespace MoreCheckmarks.Rules
         /// <summary>After an amount that is owned.</summary>
         public const string OwnedFoundInRaid = "({0} found in raid)";
 
-        /// <summary>After an amount that is needed.</summary>
-        public const string NeededFoundInRaid = "{0} found in raid";
+        /// <summary>After how many are missing, when only some of them have to be found in raid.</summary>
+        public const string SomeFoundInRaid = "{0} found in raid";
 
+        public const string Missing = "{0} missing";
+        public const string MissingLater = "{0} missing for later";
+        public const string Extra = "{0} extra";
         public const string YouHaveEnough = "You have enough";
+        public const string EnoughForAll = "Enough for now and later";
+        public const string EnoughNow = "Enough for now";
+
+        /// <summary>On top of what is missing now, and what it is for.</summary>
+        public const string MoreLater = "{0} more later";
+        public const string ForUses = "for {0}";
+
         public const string OnWishlist = "On wishlist";
 
         public const string Now = "Now";

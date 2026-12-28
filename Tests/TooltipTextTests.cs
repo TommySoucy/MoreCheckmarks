@@ -38,7 +38,10 @@ namespace MoreCheckmarks.Tests
 
         private static ItemUses Uses(params Need[] needs) => new ItemUses { Needs = needs.ToList() };
 
-        private static string Plain(string text) => text == null ? null : Regex.Replace(text, "<[^>]*>", "");
+        /// <summary>Without the tags. A number at the right edge comes after " = ", and a gap is an empty line.</summary>
+        private static string Plain(string text) => text == null
+            ? null
+            : Regex.Replace(text.Replace("<line-height=0>\n", " = ").Replace("<size=50%> </size>", ""), "<[^>]*>", "");
 
         private static string Lines(params string[] lines) => string.Join("\n", lines);
 
@@ -50,7 +53,7 @@ namespace MoreCheckmarks.Tests
             RuleSettings s = null) =>
             Plain(TooltipText.Detailed(uses, owned, wishlisted, s ?? new RuleSettings()));
 
-        private static readonly Owned BoltsOwned = new Owned(4, 12, 1, 3);
+        private static readonly Owned BoltsOwned = new Owned(4, 5, 1, 3);
 
         private static ItemUses Bolts() => new ItemUses
         {
@@ -76,29 +79,94 @@ namespace MoreCheckmarks.Tests
         public void CleanShowsTheSpecExample()
         {
             Assert.Equal(Lines(
-                "STASH 12  (4 found in raid)",
+                "7 missing",
+                "Workbench 2, Water Collector 1",
+                "",
+                "45 more later for 4 upgrades",
+                "STASH 5  (4 found in raid)",
                 "ON YOU 3  (1 found in raid)",
-                "Now 15   Workbench 2, Water Collector 1",
-                "Later 45   4 upgrades",
-                "Also: 5 crafts, 2 barters, 1 flexible quest"), Clean(Bolts(), BoltsOwned));
+                "5 crafts, 2 barters, 1 flexible quest"), Clean(Bolts(), BoltsOwned));
+        }
+
+        [Theory]
+        [InlineData(2, "6 missing", "Water Collector 1, Workbench 1, +1 more")]
+        [InlineData(8, "55 missing for later", "2 upgrades, 1 quest")]
+        [InlineData(63, "You have enough", null)]
+        [InlineData(65, "2 extra", "Enough for now and later")]
+        public void TheBigLineFollowsWhatYouOwn(long owned, string big, string below)
+        {
+            var uses = Uses(Hideout("Water Collector 1", 5), Hideout("Workbench 1", 2), Hideout("Shooting Range 1", 1),
+                Hideout("Gear Rack 1", 30, NeedTime.Later), Hideout("Gym 1", 15, NeedTime.Later),
+                Quest("Shortage", 10, NeedTime.Later));
+
+            var clean = Clean(uses, new Owned(1, owned, 0, 0)).Split('\n');
+            var detailed = Detailed(uses, new Owned(1, owned, 0, 0)).Split('\n');
+
+            Assert.Equal(big, clean[0]);
+            Assert.Equal(below ?? "", clean[1]);
+            Assert.Equal(big, detailed[0]);
+            Assert.StartsWith("STASH", detailed[1]);
+            Assert.Contains("Now = 8", detailed);
+            Assert.Contains("Later = 55", detailed);
+            Assert.Equal(owned == 2, clean.Contains("55 more later for 2 upgrades, 1 quest"));
         }
 
         [Fact]
-        public void HeadingsAreBoldAndFoundInRaidAmountsAreOrange()
+        public void TheBigLineSaysWhatMustBeFoundInRaid()
+        {
+            var owned = new Owned(0, 10, 0, 0);
+            var ignore = new RuleSettings { Fir = FirMode.Ignore };
+            var fir = Uses(Quest("Shortage", 5, fir: true));
+            var later = Uses(Quest("Shortage", 5, NeedTime.Later, true));
+            var mixed = Uses(Quest("Shortage", 3, fir: true), Quest("Other", 12));
+
+            Assert.StartsWith("5 missing, found in raid\nShortage\n", Clean(fir, owned));
+            Assert.StartsWith("5 missing for later, found in raid\n1 quest\n", Clean(later, owned));
+            Assert.StartsWith("5 missing, 3 found in raid\n", Clean(mixed, owned));
+            Assert.StartsWith("5 extra\n", Clean(fir, owned, s: ignore));
+        }
+
+        [Fact]
+        public void LaterIsLeftOutWhenItIsCovered()
+        {
+            // The ten that are not found in raid are of no use now, but do for later.
+            var uses = Uses(Quest("Shortage", 5, fir: true), Hideout("Gym 1", 9, NeedTime.Later));
+
+            Assert.Equal("5 missing, found in raid\nShortage\n\nSTASH 10", Clean(uses, new Owned(0, 10, 0, 0)));
+        }
+
+        [Fact]
+        public void BigAmountsAreGroupedAndKeepLongNamesAway()
+        {
+            var uses = Uses(Hideout("Bitcoin Farm 1", 1250000));
+
+            Assert.StartsWith("1,250,000 missing\n", Clean(uses));
+            Assert.Contains("<margin-right=6em>Bitcoin Farm 1</margin>", TooltipText.Detailed(uses, default, false,
+                new RuleSettings()));
+        }
+
+        [Fact]
+        public void TheTagsAreTheOnesTriedInTheGame()
         {
             var uses = Uses(Quest("Shortage", 3, fir: true));
             uses.Crafts.Add(Craft("Item case", 2));
             var owned = new Owned(1, 2, 0, 0);
+            var settings = new RuleSettings { NowColor = "#123456" };
+            const string big = "<b><size=150%><color=#123456>2 missing</color></size></b>" +
+                               "<color=#dd831a>, found in raid</color>";
+            const string stash = "<size=88%><color=#7F888B>STASH 2  (<color=#dd831a>1</color> found in raid)" +
+                                 "</color></size>";
 
-            Assert.Equal(Lines(
-                "STASH 2  (<color=#dd831a>1</color> found in raid)",
-                "<b>Now</b> 3   Shortage",
-                "<b>Also</b>: 1 craft"), TooltipText.Clean(uses, owned, false, new RuleSettings()));
-            Assert.Equal(Lines(
-                "STASH 2  (<color=#dd831a>1</color> found in raid)",
-                "<b>Now</b> 3",
-                "  Shortage: <color=#dd831a>3</color> found in raid",
-                "<b>Crafts</b>: Item case 2"), TooltipText.Detailed(uses, owned, false, new RuleSettings()));
+            Assert.Equal(Lines(big, "Shortage", "<size=50%> </size>", stash,
+                "<size=88%><color=#7F888B>1 craft</color></size>"), TooltipText.Clean(uses, owned, false, settings));
+            Assert.Equal(Lines(big, stash, "<size=50%> </size>",
+                "<margin-right=3em><b>Now</b></margin><line-height=0>",
+                "<align=right><b>3</b></align></line-height>",
+                "<margin-right=3em>Shortage, <color=#dd831a>found in raid</color></margin><line-height=0>",
+                "<align=right>3</align></line-height>",
+                "<size=50%> </size>",
+                "<size=88%><b>Crafts</b> <color=#7F888B>Item case 2</color></size>"),
+                TooltipText.Detailed(uses, owned, false, settings));
         }
 
         [Fact]
@@ -114,16 +182,15 @@ namespace MoreCheckmarks.Tests
                 uses.Barters.Add(Barter("Trader " + i, 1));
             }
 
-            var text = Clean(uses, new Owned(50, 50, 50, 50), true);
-
             Assert.Equal(Lines(
-                "STASH 50  (50 found in raid)",
-                "ON YOU 50  (50 found in raid)",
-                "You have enough",
-                "Now 30   Quest 0, Quest 1, +28 more",
-                "Later 30   30 upgrades",
+                "28 missing",
+                "Quest 0, Quest 1, +28 more",
+                "",
+                "30 more later for 30 upgrades",
                 "On wishlist",
-                "Also: 30 crafts, 30 barters, 30 flexible quests"), text);
+                "STASH 1  (1 found in raid)",
+                "ON YOU 1  (1 found in raid)",
+                "30 crafts, 30 barters, 30 flexible quests"), Clean(uses, new Owned(1, 1, 1, 1), true));
         }
 
         [Fact]
@@ -136,26 +203,17 @@ namespace MoreCheckmarks.Tests
             uses.Flexible.Add(Flexible("E", 1, NeedTime.Later));
 
             Assert.Equal(Lines(
+                "6 missing for later",
+                "1 upgrade, 2 quests",
+                "",
                 "STASH 0",
-                "Later 6   1 upgrade, 2 quests",
-                "Also: 1 barter, 2 flexible quests"), Clean(uses));
+                "1 barter, 2 flexible quests"), Clean(uses));
         }
 
         [Fact]
         public void CleanOmitsEmptyParts()
         {
-            Assert.Equal("STASH 0\nNow 5   Workbench 2", Clean(Uses(Hideout("Workbench 2", 5))));
-        }
-
-        [Fact]
-        public void EnoughComesAfterCounts()
-        {
-            var uses = Uses(Hideout("Workbench 2", 5));
-
-            Assert.Equal("You have enough", Clean(uses, new Owned(0, 5, 0, 0)).Split('\n')[1]);
-            Assert.Equal("You have enough", Clean(uses, new Owned(0, 4, 0, 1)).Split('\n')[2]);
-            Assert.Equal("You have enough", Detailed(uses, new Owned(0, 5, 0, 0)).Split('\n')[1]);
-            Assert.Equal("You have enough", Detailed(uses, new Owned(0, 4, 0, 1)).Split('\n')[2]);
+            Assert.Equal("5 missing\nWorkbench 2\n\nSTASH 0", Clean(Uses(Hideout("Workbench 2", 5))));
         }
 
         [Fact]
@@ -164,27 +222,32 @@ namespace MoreCheckmarks.Tests
             var uses = new ItemUses { Flexible = new List<FlexibleNeed> { Flexible("Main story", 5) } };
 
             Assert.Equal("STASH 0\nAlso: 1 flexible quest", Clean(uses));
-            Assert.Equal("STASH 0\nAny of several items\n  Main story: 5", Detailed(uses));
+            Assert.Equal("STASH 0\n\nAny of several items\nMain story = 5", Detailed(uses));
         }
 
         [Fact]
         public void DetailedShowsTheSpecExample()
         {
             Assert.Equal(Lines(
-                "STASH 12  (4 found in raid)",
+                "7 missing",
+                "STASH 5  (4 found in raid)",
                 "ON YOU 3  (1 found in raid)",
-                "Now 15",
-                "  Workbench 2: 10",
-                "  Water Collector 1: 5",
-                "Later 45",
-                "  Gear Rack 1: 15",
-                "  Weapon Rack 1: 15",
-                "  Stash 4: 10",
-                "  Gym 1: 5",
+                "",
+                "Now = 15",
+                "Workbench 2 = 10",
+                "Water Collector 1 = 5",
+                "",
+                "Later = 45",
+                "Gear Rack 1 = 15",
+                "Weapon Rack 1 = 15",
+                "Stash 4 = 10",
+                "Gym 1 = 5",
+                "",
                 "Any of several items",
-                "  Main story: 5 found in raid",
-                "Crafts: Magazine case 4, Grenade case 5, Item case 2, Ammo case 1, Documents case 3",
-                "Barters: Prapor LL1, Ragman LL4"), Detailed(Bolts(), BoltsOwned));
+                "Main story, found in raid = 5",
+                "",
+                "Crafts Magazine case 4, Grenade case 5, Item case 2, Ammo case 1, Documents case 3",
+                "Barters Prapor LL1, Ragman LL4"), Detailed(Bolts(), BoltsOwned));
         }
 
         [Fact]
@@ -202,17 +265,22 @@ namespace MoreCheckmarks.Tests
             var settings = new RuleSettings { WhichWins = WhichWins.HideoutFirst };
 
             Assert.Equal(Lines(
+                "15 missing, 5 found in raid",
                 "STASH 0",
-                "Now 15",
-                "  Workbench 2: 10",
-                "  Delivery from the Past: 5 found in raid",
-                "Later 18",
-                "  Gear Rack 1: 15",
-                "  Shortage: 3, 2 quests away",
+                "",
+                "Now = 15",
+                "Workbench 2 = 10",
+                "Delivery from the Past, found in raid = 5",
+                "",
+                "Later = 18",
+                "Gear Rack 1 = 15",
+                "Shortage, 2 quests away = 3",
+                "",
                 "Any of several items",
-                "  Main story: 5 found in raid",
-                "Crafts: Magazine case 4, Grenade case 5",
-                "Barters: Prapor LL1, Ragman LL4 x3"), Detailed(uses, s: settings));
+                "Main story, found in raid = 5",
+                "",
+                "Crafts Magazine case 4, Grenade case 5",
+                "Barters Prapor LL1, Ragman LL4 x3"), Detailed(uses, s: settings));
         }
 
         [Theory]
@@ -227,13 +295,13 @@ namespace MoreCheckmarks.Tests
 
             var detailed = Detailed(uses, s: settings).Split('\n');
 
-            Assert.Equal(new[] { first, second }, new[] { detailed[2], detailed[3] }.Select(LabelOf));
-            Assert.Contains("Now 17   " + first + ", " + second + ", +2 more", Clean(uses, s: settings));
+            Assert.Equal(new[] { first, second }, new[] { detailed[4], detailed[5] }.Select(LabelOf));
+            Assert.StartsWith("17 missing\n" + first + ", " + second + ", +2 more\n", Clean(uses, s: settings));
             // The lists are shared, so they keep their order.
             Assert.Equal("Hideout B", uses.Needs[0].Label);
         }
 
-        private static string LabelOf(string line) => line.Substring(2, line.IndexOf(':') - 2);
+        private static string LabelOf(string line) => line.Substring(0, line.IndexOf(" = "));
 
         [Fact]
         public void LaterUpgradesComeBeforeQuests()
@@ -244,12 +312,14 @@ namespace MoreCheckmarks.Tests
             var settings = new RuleSettings { WhichWins = WhichWins.HideoutFirst };
 
             Assert.Equal(Lines(
+                "23 missing for later",
                 "STASH 0",
-                "Later 23",
-                "  Near 1: 4",
-                "  Near 2: 1",
-                "  Far 3: 9",
-                "  Near quest: 9"), Detailed(uses, s: settings));
+                "",
+                "Later = 23",
+                "Near 1 = 4",
+                "Near 2 = 1",
+                "Far 3 = 9",
+                "Near quest = 9"), Detailed(uses, s: settings));
         }
 
         [Fact]
@@ -259,11 +329,13 @@ namespace MoreCheckmarks.Tests
                 Quest("One", 1, NeedTime.Later, fir: true, steps: 1));
 
             Assert.Equal(Lines(
+                "3 missing for later, 1 found in raid",
                 "STASH 0",
-                "Later 3",
-                "  One: 1 found in raid, 1 quest away",
-                "  Three: 1, 3 quests away",
-                "  Unknown: 1"), Detailed(uses));
+                "",
+                "Later = 3",
+                "One, found in raid, 1 quest away = 1",
+                "Three, 3 quests away = 1",
+                "Unknown = 1"), Detailed(uses));
         }
 
         [Fact]
@@ -274,11 +346,14 @@ namespace MoreCheckmarks.Tests
             var settings = new RuleSettings { Fir = FirMode.Ignore };
 
             Assert.Equal(Lines(
+                "2 missing",
                 "STASH 1  (1 found in raid)",
-                "Now 3",
-                "  Shortage: 3",
+                "",
+                "Now = 3",
+                "Shortage = 3",
+                "",
                 "Any of several items",
-                "  Main story: 5"), Detailed(uses, new Owned(1, 1, 0, 0), s: settings));
+                "Main story = 5"), Detailed(uses, new Owned(1, 1, 0, 0), s: settings));
         }
 
         [Fact]
@@ -288,11 +363,15 @@ namespace MoreCheckmarks.Tests
             uses.Crafts.Add(Craft("Item case", 2));
 
             Assert.Equal(Lines(
+                "5 missing",
                 "STASH 0",
-                "Now 5",
-                "  Workbench 2: 5",
+                "",
+                "Now = 5",
+                "Workbench 2 = 5",
+                "",
                 "On wishlist",
-                "Crafts: Item case 2"), Detailed(uses, wishlisted: true));
+                "",
+                "Crafts Item case 2"), Detailed(uses, wishlisted: true));
         }
 
         [Fact]
@@ -304,15 +383,15 @@ namespace MoreCheckmarks.Tests
             };
             var shown = string.Join(", ", Enumerable.Range(0, 8).Select(i => "Trader " + i + " LL1"));
 
-            Assert.Equal("STASH 0\nBarters: " + shown + ", +262 more", Detailed(barters));
+            Assert.Equal("STASH 0\n\nBarters " + shown + ", +262 more", Detailed(barters));
 
             var needs = Uses(Enumerable.Range(10, 12).Select(i => Quest("Quest " + i, 1)).ToArray());
             var lines = Detailed(needs).Split('\n');
 
-            Assert.Equal(11, lines.Length);
-            Assert.Equal("Now 12", lines[1]);
-            Assert.Equal("  Quest 17: 1", lines[9]);
-            Assert.Equal("  +4 more", lines[10]);
+            Assert.Equal(13, lines.Length);
+            Assert.Equal("Now = 12", lines[3]);
+            Assert.Equal("Quest 17 = 1", lines[11]);
+            Assert.Equal("+4 more", lines[12]);
         }
 
         [Fact]
@@ -328,11 +407,11 @@ namespace MoreCheckmarks.Tests
 
             var lines = Detailed(uses).Split('\n');
 
-            Assert.Equal(new[] { "  Later 17: 1", "  +1 more", "Any of several items" },
-                lines.Skip(9).Take(3));
-            Assert.Equal(new[] { "  Choice 17: 1", "  +1 more" }, lines.Skip(19).Take(2));
-            Assert.EndsWith("Craft 17 1, +1 more", lines[21]);
-            Assert.Equal(22, lines.Length);
+            Assert.Equal(new[] { "Later 17 = 1", "+1 more", "", "Any of several items" },
+                lines.Skip(11).Take(4));
+            Assert.Equal(new[] { "Choice 17 = 1", "+1 more", "" }, lines.Skip(22).Take(3));
+            Assert.EndsWith("Craft 17 1, +1 more", lines[25]);
+            Assert.Equal(26, lines.Length);
         }
 
         [Fact]
@@ -346,7 +425,7 @@ namespace MoreCheckmarks.Tests
                 uses.Barters.Add(Barter("Prapor", level));
 
             Assert.Equal(
-                "STASH 0\nBarters: Prapor LL1 x3, Prapor LL2, Prapor LL3, Prapor LL4, Prapor LL5, Prapor LL6, " +
+                "STASH 0\n\nBarters Prapor LL1 x3, Prapor LL2, Prapor LL3, Prapor LL4, Prapor LL5, Prapor LL6, " +
                 "Prapor LL7, Prapor LL8, +3 more", Detailed(uses));
             Assert.Equal("STASH 0\nAlso: 13 barters", Clean(uses));
         }
@@ -358,14 +437,16 @@ namespace MoreCheckmarks.Tests
             var ignore = new RuleSettings { Fir = FirMode.Ignore };
 
             // Its amounts together put it first.
-            Assert.Equal("STASH 0\nNow 9   Shortage, Other", Clean(uses));
+            Assert.Equal("9 missing, 3 found in raid\nShortage, Other\n\nSTASH 0", Clean(uses));
             Assert.Equal(Lines(
+                "9 missing, 3 found in raid",
                 "STASH 0",
-                "Now 9",
-                "  Other: 4",
-                "  Shortage: 3 found in raid",
-                "  Shortage: 2"), Detailed(uses));
-            Assert.Equal("STASH 0\nNow 9\n  Shortage: 5\n  Other: 4", Detailed(uses, s: ignore));
+                "",
+                "Now = 9",
+                "Other = 4",
+                "Shortage, found in raid = 3",
+                "Shortage = 2"), Detailed(uses));
+            Assert.Equal("9 missing\nSTASH 0\n\nNow = 9\nShortage = 5\nOther = 4", Detailed(uses, s: ignore));
             // The lists are shared, so their amounts stay.
             Assert.Equal(new long[] { 3, 2, 4 }, uses.Needs.Select(need => need.Amount));
         }
@@ -376,7 +457,7 @@ namespace MoreCheckmarks.Tests
             var uses = Uses(Quest("A", 3, fir: true), Quest("A", 2), Quest("B", 2), Quest("C", 1, fir: true),
                 Quest("C", 1));
 
-            Assert.Equal("STASH 0\nNow 9   A, B, +1 more", Clean(uses));
+            Assert.Equal("9 missing, 4 found in raid\nA, B, +1 more\n\nSTASH 0", Clean(uses));
         }
 
         [Fact]
@@ -386,7 +467,7 @@ namespace MoreCheckmarks.Tests
                 Hideout("Stash 2", 3, NeedTime.Later), Quest("Shortage", 1, NeedTime.Later, fir: true),
                 Quest("Shortage", 1, NeedTime.Later));
 
-            Assert.Equal("STASH 0\nLater 8   2 upgrades, 1 quest", Clean(uses));
+            Assert.Equal("8 missing for later, 1 found in raid\n2 upgrades, 1 quest\n\nSTASH 0", Clean(uses));
         }
 
         [Fact]
@@ -401,7 +482,7 @@ namespace MoreCheckmarks.Tests
             };
 
             Assert.Equal("STASH 0\nAlso: 1 flexible quest", Clean(uses));
-            Assert.Equal("STASH 0\nAny of several items\n  Main story: 8 found in raid", Detailed(uses));
+            Assert.Equal("STASH 0\n\nAny of several items\nMain story, found in raid = 8", Detailed(uses));
             // The list is shared, so its amounts stay.
             Assert.Equal(new long[] { 5, 3 }, uses.Flexible.Select(need => need.Amount));
         }
@@ -422,10 +503,11 @@ namespace MoreCheckmarks.Tests
             Assert.Equal("STASH 0\nAlso: 1 flexible quest", Clean(uses));
             Assert.Equal(Lines(
                 "STASH 0",
+                "",
                 "Any of several items",
-                "  Main story: 5 found in raid",
-                "  Main story: 3"), Detailed(uses));
-            Assert.Equal("STASH 0\nAny of several items\n  Main story: 8", Detailed(uses, s: ignore));
+                "Main story, found in raid = 5",
+                "Main story = 3"), Detailed(uses));
+            Assert.Equal("STASH 0\n\nAny of several items\nMain story = 8", Detailed(uses, s: ignore));
         }
 
         [Fact]
@@ -440,7 +522,7 @@ namespace MoreCheckmarks.Tests
                 }
             };
 
-            Assert.Equal("STASH 0\nAny of several items\n  B: 5\n  A: 2\n  C: 9", Detailed(uses));
+            Assert.Equal("STASH 0\n\nAny of several items\nB = 5\nA = 2\nC = 9", Detailed(uses));
         }
 
         [Fact]
@@ -455,7 +537,7 @@ namespace MoreCheckmarks.Tests
             uses.Crafts.Add(Craft("Case 9", 1));
 
             Assert.Equal(
-                "STASH 0\nCrafts: Magazine case 4 x2, Magazine case 5, Case 3 1, Case 4 1, Case 5 1, Case 6 1, " +
+                "STASH 0\n\nCrafts Magazine case 4 x2, Magazine case 5, Case 3 1, Case 4 1, Case 5 1, Case 6 1, " +
                 "Case 7 1, Case 8 1, +2 more", Detailed(uses));
             Assert.Equal("STASH 0\nAlso: 11 crafts", Clean(uses));
         }
@@ -470,7 +552,7 @@ namespace MoreCheckmarks.Tests
             uses.Barters.Add(Barter("", 1));
             uses.Barters.Add(Barter(null, 2));
 
-            Assert.Equal("STASH 0\nCrafts: Item case 2, +2 more\nBarters: +2 more", Detailed(uses));
+            Assert.Equal("STASH 0\n\nCrafts Item case 2, +2 more\nBarters +2 more", Detailed(uses));
             Assert.Equal("STASH 0\nAlso: 3 crafts, 2 barters", Clean(uses));
         }
 
@@ -504,22 +586,26 @@ namespace MoreCheckmarks.Tests
             uses.Barters.Add(Barter("Prapor", 1, true));
             uses.Barters.Add(Barter("Ragman", 4));
             var settings = new RuleSettings { LookAhead = LookAhead.NowOnly };
-            var owned = new Owned(0, 5, 0, 0);
+            var owned = new Owned(0, 7, 0, 0);
 
             Assert.Equal(Lines(
-                "STASH 5",
-                "You have enough",
-                "Now 5   Workbench 2",
-                "Also: 1 craft, 1 barter, 1 flexible quest"), Clean(uses, owned, s: settings));
+                "2 extra",
+                "Enough for now",
+                "",
+                "STASH 7",
+                "1 craft, 1 barter, 1 flexible quest"), Clean(uses, owned, s: settings));
             Assert.Equal(Lines(
-                "STASH 5",
-                "You have enough",
-                "Now 5",
-                "  Workbench 2: 5",
+                "2 extra",
+                "STASH 7",
+                "",
+                "Now = 5",
+                "Workbench 2 = 5",
+                "",
                 "Any of several items",
-                "  Now choice: 1",
-                "Crafts: Reachable 1",
-                "Barters: Prapor LL1"), Detailed(uses, owned, s: settings));
+                "Now choice = 1",
+                "",
+                "Crafts Reachable 1",
+                "Barters Prapor LL1"), Detailed(uses, owned, s: settings));
         }
 
         [Theory]
@@ -557,7 +643,7 @@ namespace MoreCheckmarks.Tests
             Assert.Null(TooltipText.Clean(ItemUses.None, new Owned(0, 3, 0, 0), false, settings));
             Assert.Null(TooltipText.Detailed(ItemUses.None, new Owned(0, 3, 0, 0), false, settings));
             Assert.Equal("STASH 0\nOn wishlist", Clean(ItemUses.None, wishlisted: true));
-            Assert.Equal("STASH 0\nOn wishlist", Detailed(ItemUses.None, wishlisted: true));
+            Assert.Equal("STASH 0\n\nOn wishlist", Detailed(ItemUses.None, wishlisted: true));
 
             settings.Wishlist = UseMode.Off;
             settings.Crafts = UseMode.Off;
@@ -600,8 +686,8 @@ namespace MoreCheckmarks.Tests
         {
             var uses = Uses(Quest("Quest one", 2));
 
-            Assert.Equal("STASH 0\nNow 2   Quest one", OnMark("Item found in raid", false, false, uses));
-            Assert.Equal("STASH 0\nNow 2\n  Quest one: 2", OnMark("Item found in raid", false, true, uses));
+            Assert.Equal("2 missing\nQuest one\n\nSTASH 0", OnMark("Item found in raid", false, false, uses));
+            Assert.Equal("2 missing\nSTASH 0\n\nNow = 2\nQuest one = 2", OnMark("Item found in raid", false, true, uses));
         }
 
         [Theory]
@@ -611,7 +697,7 @@ namespace MoreCheckmarks.Tests
         {
             var settings = new RuleSettings { Tooltip = TooltipMode.Detailed };
 
-            Assert.Equal("STASH 0\nNow 2\n  Quest one: 2",
+            Assert.Equal("2 missing\nSTASH 0\n\nNow = 2\nQuest one = 2",
                 OnMark(null, false, keyHeld, Uses(Quest("Quest one", 2)), settings));
         }
 
@@ -631,7 +717,7 @@ namespace MoreCheckmarks.Tests
             var barter = new ItemUses { Barters = new List<BarterUse> { Barter("Prapor", 1) } };
 
             Assert.Equal("Fits Gunsmith\nSTASH 0\nAlso: 1 barter", OnMark("Fits Gunsmith", true, false, barter));
-            Assert.Equal("Fits Gunsmith\nSTASH 0\nBarters: Prapor LL1", OnMark("Fits Gunsmith", true, true, barter));
+            Assert.Equal("Fits Gunsmith\nSTASH 0\n\nBarters Prapor LL1", OnMark("Fits Gunsmith", true, true, barter));
             Assert.Equal("STASH 0\nAlso: 1 barter", OnMark(null, true, false, barter));
         }
 
@@ -644,7 +730,7 @@ namespace MoreCheckmarks.Tests
             var settings = new RuleSettings { Tooltip = mode };
 
             Assert.Equal("Bolts", OnItem("Bolts", false, uses, settings));
-            Assert.Equal("Bolts\nSTASH 0\nNow 2\n  Quest one: 2", OnItem("Bolts", true, uses, settings));
+            Assert.Equal("Bolts\n2 missing\nSTASH 0\n\nNow = 2\nQuest one = 2", OnItem("Bolts", true, uses, settings));
             Assert.Equal("Bolts", OnItem("Bolts", true, ItemUses.None, settings));
         }
     }

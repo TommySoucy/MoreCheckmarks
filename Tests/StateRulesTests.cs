@@ -20,7 +20,7 @@ namespace MoreCheckmarks.Tests
             StateRules.ForCopy(uses, owned, copyIsFir, settings ?? new RuleSettings());
 
         private static bool Covered(ItemUses uses, Owned owned, RuleSettings settings = null) =>
-            StateRules.AllCovered(uses, owned, settings ?? new RuleSettings());
+            Totals(uses, owned, settings) is { All: > 0, AllMissing: 0 };
 
         [Fact]
         public void DefaultsAreTheSpecDefaults()
@@ -128,7 +128,7 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
-        public void TooltipOnlyStillCountsForAllCovered()
+        public void TooltipOnlyStillCountsForTheTotals()
         {
             var settings = new RuleSettings { Hideout = UseMode.TooltipOnly };
             var uses = Uses(Quest(2), Hideout(3));
@@ -142,7 +142,7 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
-        public void AllCoveredIgnoresFlexibleNeeds()
+        public void TheTotalsIgnoreFlexibleNeeds()
         {
             var flexible = new FlexibleNeed { ItemIds = new[] { "bolt", "nut" }, Amount = 5, Time = NeedTime.Now };
             var uses = Uses(Quest(2));
