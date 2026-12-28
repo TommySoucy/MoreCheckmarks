@@ -7,7 +7,7 @@
         <Nullable>enable</Nullable>
         <OutputType>Library</OutputType>
         <!-- Single source of truth: MoreCheckmarksBackend.Version reads this off the assembly. -->
-        <Version>4.1.1</Version>
+        <Version>4.2.0</Version>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
         <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
         <PlatformTarget>x64</PlatformTarget>

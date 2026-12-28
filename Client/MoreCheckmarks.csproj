@@ -2,7 +2,7 @@
   <!-- Single source of truth for the mod version. Feeds the assembly version and, through
        PluginInfo.g.cs (see GeneratePluginInfo below), [BepInPlugin]. -->
   <PropertyGroup>
-    <ModVersion>4.1.1</ModVersion>
+    <ModVersion>4.2.0</ModVersion>
   </PropertyGroup>
 
   <PropertyGroup>
