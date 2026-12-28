@@ -679,7 +679,7 @@ namespace MoreCheckmarks.Tests
                 s ?? new RuleSettings()));
 
         private static string OnItem(string gameText, bool keyHeld, ItemUses uses, RuleSettings s = null) =>
-            Plain(TooltipText.ForItem(gameText, uses, default, false, keyHeld, s ?? new RuleSettings()));
+            Plain(TooltipText.ForItem(gameText, "bolt", uses, default, false, keyHeld, s ?? new RuleSettings()));
 
         [Fact]
         public void TheCheckmarkTooltipIsCleanAndDetailedWithTheKey()
@@ -729,9 +729,51 @@ namespace MoreCheckmarks.Tests
             var uses = Uses(Quest("Quest one", 2));
             var settings = new RuleSettings { Tooltip = mode };
 
-            Assert.Equal("Bolts", OnItem("Bolts", false, uses, settings));
+            Assert.Equal("Bolts\n2 missing", OnItem("Bolts", false, uses, settings));
             Assert.Equal("Bolts\n2 missing\nSTASH 0\n\nNow = 2\nQuest one = 2", OnItem("Bolts", true, uses, settings));
             Assert.Equal("Bolts", OnItem("Bolts", true, ItemUses.None, settings));
+        }
+
+        [Fact]
+        public void TheNumberStandsUnderTheName()
+        {
+            var uses = Uses(Quest("Quest one", 5, fir: true));
+            var settings = new RuleSettings { EnoughColor = "#010203" };
+            string With(Owned owned) => TooltipText.ForItem("Bolts", "bolt", uses, owned, true, false, settings);
+
+            Assert.Equal("Bolts\n<b><color=#FFB52E>5 missing</color></b><color=#dd831a>, found in raid</color>",
+                With(new Owned(0, 9, 0, 0)));
+            Assert.Equal("Bolts\n<b><color=#010203>2 extra</color></b>", With(new Owned(5, 5, 0, 2)));
+        }
+
+        [Fact]
+        public void WithoutAQuestOrHideoutNeedThereIsOnlyTheName()
+        {
+            var uses = new ItemUses();
+            uses.Flexible.Add(Flexible("Main story", 5));
+            uses.Crafts.Add(Craft("Item case", 1));
+            uses.Barters.Add(Barter("Prapor", 1));
+            var name = new string("Bolts".ToCharArray());
+
+            Assert.Same(name, TooltipText.ForItem(name, "bolt", uses, default, true, false, new RuleSettings()));
+            Assert.Same(name, TooltipText.ForItem(name, "bolt", Uses(Quest("Quest one", 1)), default, false, false,
+                new RuleSettings { Quests = UseMode.Off }));
+            Assert.Same(name, TooltipText.ForItem(name, "bolt", Uses(Quest("Quest one", 1, NeedTime.Later)), default,
+                false, false, new RuleSettings { LookAhead = LookAhead.NowOnly }));
+        }
+
+        [Theory]
+        [InlineData(MarkRules.Roubles)]
+        [InlineData(MarkRules.Dollars)]
+        [InlineData(MarkRules.Euros)]
+        public void MoneyHasNoNumberUnderItsName(string money)
+        {
+            var uses = Uses(Hideout("Bitcoin Farm 1", 1250000));
+            string With(bool key) =>
+                Plain(TooltipText.ForItem("Money", money, uses, default, false, key, new RuleSettings()));
+
+            Assert.Equal("Money", With(false));
+            Assert.StartsWith("Money\n1,250,000 missing\nSTASH 0\n", With(true));
         }
     }
 }

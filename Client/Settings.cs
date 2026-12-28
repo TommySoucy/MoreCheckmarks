@@ -172,8 +172,19 @@ namespace MoreCheckmarks
         private static T Choice<T>(ConfigEntry<T> entry) where T : struct, Enum =>
             Enum.IsDefined(entry.Value) ? entry.Value : (T)entry.DefaultValue;
 
+        /// <summary>The colour as a text tag takes it. Not with the game's own method: see Changed for the thread.</summary>
+        private static string TagOf(MarkColor color)
+        {
+            var c = ColorOf(color);
+            return "#" + Part(c.r) + Part(c.g) + Part(c.b);
+
+            string Part(float share) => ((int)Math.Round(Math.Clamp(share, 0f, 1f) * 255)).ToString("X2");
+        }
+
         private static void Read()
         {
+            for (var i = 0; i < Colors.Length; i++) Colors[i] = ColorEntries[i].Value;
+
             Rules = new RuleSettings
             {
                 Style = Choice(_style),
@@ -186,9 +197,10 @@ namespace MoreCheckmarks
                 Wishlist = Choice(_wishlist),
                 Crafts = Choice(_crafts),
                 Barters = Choice(_barters),
+                NowColor = TagOf(MarkColor.Now),
+                LaterColor = TagOf(MarkColor.Later),
+                EnoughColor = TagOf(MarkColor.Enough)
             };
-
-            for (var i = 0; i < Colors.Length; i++) Colors[i] = ColorEntries[i].Value;
 
             var shortcut = _detailsKey.Value;
             _mainKey = shortcut.MainKey;

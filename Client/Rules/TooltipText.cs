@@ -43,12 +43,28 @@ namespace MoreCheckmarks.Rules
             return gameSaysNeeded && !string.IsNullOrEmpty(gameText) ? gameText + "\n" + text : text;
         }
 
-        /// <summary>What the tooltip of an item says: the game's own text, and every use while the key is held.</summary>
-        public static string ForItem(string gameText, ItemUses uses, Owned owned, bool wishlisted, bool keyHeld,
-            RuleSettings s)
+        /// <summary>
+        /// What the tooltip of an item says: the game's own text and how many are missing or extra, or every use
+        /// while the key is held. Without the key this runs for every item under the mouse, so it makes no lists.
+        /// </summary>
+        public static string ForItem(string gameText, string itemId, ItemUses uses, Owned owned, bool wishlisted,
+            bool keyHeld, RuleSettings s)
         {
-            var text = keyHeld ? Write(uses, owned, wishlisted, s, true) : null;
-            return text == null ? gameText : gameText + "\n" + text;
+            if (keyHeld)
+            {
+                var all = Write(uses, owned, wishlisted, s, true);
+                return all == null ? gameText : gameText + "\n" + all;
+            }
+
+            // Money would always have a number.
+            if (uses.Needs.Count == 0 || PageDetails.IsMoney(itemId)) return gameText;
+
+            var totals = StateRules.Totals(uses, owned, s);
+            if (totals.All == 0) return gameText;
+
+            var text = new StringBuilder(gameText).Append('\n');
+            AppendHeadline(text, totals, s, false);
+            return text.ToString();
         }
 
         private static string Write(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s, bool detailed)
@@ -120,6 +136,7 @@ namespace MoreCheckmarks.Rules
         /// <summary>
         /// How many are missing or extra. Nothing when no quest and no hideout level needs the item.
         /// </summary>
+        /// <param name="big">False for the line under the name of an item.</param>
         private static void AppendHeadline(StringBuilder text, NeedTotals totals, RuleSettings s, bool big)
         {
             if (totals.All == 0) return;

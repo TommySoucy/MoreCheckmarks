@@ -119,7 +119,7 @@ namespace MoreCheckmarks.Game
             var owned = Tracker.OwnedOf(id);
             var wishlisted = Wishlist.Has(id, _item);
             return _mark is null
-                ? TooltipText.ForItem(Said.GameText, uses, owned, wishlisted, _keyHeld, Settings.Rules)
+                ? TooltipText.ForItem(Said.GameText, id, uses, owned, wishlisted, _keyHeld, Settings.Rules)
                 : TooltipText.ForMark(Said.GameText, _gameSaysNeeded, uses, owned, wishlisted, _keyHeld,
                     Settings.Rules);
         }
