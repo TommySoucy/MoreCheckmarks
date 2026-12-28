@@ -26,19 +26,21 @@ namespace MoreCheckmarks.Rules
         private const string Gap = "<size=50%> </size>";
 
         /// <summary>The short tooltip. Null when there is nothing to say.</summary>
-        public static string Clean(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s) =>
-            Write(uses, owned, wishlisted, s, false);
+        /// <param name="wouldDo">A current quest that takes any of several items is still open for this one.</param>
+        public static string Clean(ItemUses uses, Owned owned, bool wishlisted, bool wouldDo, RuleSettings s) =>
+            Write(uses, owned, wishlisted, wouldDo, s, false);
 
         /// <summary>The tooltip that lists every use. Null when there is nothing to say.</summary>
         public static string Detailed(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s) =>
-            Write(uses, owned, wishlisted, s, true);
+            Write(uses, owned, wishlisted, false, s, true);
 
         /// <summary>What the tooltip of a checkmark says: the game's own text when there is nothing to list.</summary>
         /// <param name="gameSaysNeeded">The game's own text names what it needs the item for, so it is kept.</param>
+        /// <param name="wouldDo">As for the short tooltip.</param>
         public static string ForMark(string gameText, bool gameSaysNeeded, ItemUses uses, Owned owned,
-            bool wishlisted, bool keyHeld, RuleSettings s)
+            bool wishlisted, bool wouldDo, bool keyHeld, RuleSettings s)
         {
-            var text = Write(uses, owned, wishlisted, s, keyHeld || s.Tooltip == TooltipMode.Detailed);
+            var text = Write(uses, owned, wishlisted, wouldDo, s, keyHeld || s.Tooltip == TooltipMode.Detailed);
             if (text == null) return gameText;
             return gameSaysNeeded && !string.IsNullOrEmpty(gameText) ? gameText + "\n" + text : text;
         }
@@ -52,7 +54,7 @@ namespace MoreCheckmarks.Rules
         {
             if (keyHeld)
             {
-                var all = Write(uses, owned, wishlisted, s, true);
+                var all = Write(uses, owned, wishlisted, false, s, true);
                 return all == null ? gameText : gameText + "\n" + all;
             }
 
@@ -67,7 +69,8 @@ namespace MoreCheckmarks.Rules
             return text.ToString();
         }
 
-        private static string Write(ItemUses uses, Owned owned, bool wishlisted, RuleSettings s, bool detailed)
+        private static string Write(ItemUses uses, Owned owned, bool wishlisted, bool wouldDo, RuleSettings s,
+            bool detailed)
         {
             // Only the detailed text tells needs for found in raid apart from the others of the same source.
             var byFir = detailed && s.Fir == FirMode.FollowEachNeed;
@@ -84,12 +87,11 @@ namespace MoreCheckmarks.Rules
                 barters == 0 && !onWishlist) return null;
 
             var first = s.WhichWins == WhichWins.HideoutFirst ? NeedSource.Hideout : NeedSource.Quest;
-            now.Sort((a, b) => Compare(a, b, first));
-
             var totals = StateRules.Totals(uses, owned, s);
             var text = new StringBuilder();
             if (detailed)
             {
+                now.Sort((a, b) => Compare(a, b, first));
                 later.Sort((a, b) => Compare(a, b, NeedSource.Hideout));
                 flexible.Sort(Compare);
 
@@ -107,9 +109,9 @@ namespace MoreCheckmarks.Rules
             else if (totals.All > 0)
             {
                 AppendHeadline(text, totals, s, true);
-                AppendReasons(text, totals, now, later, s);
+                AppendReasons(text, uses, totals, first, wouldDo, s);
                 NewLine(text).Append(Gap);
-                AppendMoreLater(text, totals, later, s);
+                AppendMoreLater(text, uses, totals, s);
                 if (onWishlist) NewLine(text).Append(Texts.OnWishlist);
                 AppendOwnedLines(text, owned, true);
                 if (crafts > 0 || barters > 0 || flexible.Count > 0)
@@ -168,38 +170,63 @@ namespace MoreCheckmarks.Rules
         }
 
         /// <summary>Below the big line of the short tooltip: what it is about.</summary>
-        private static void AppendReasons(StringBuilder text, NeedTotals totals, List<Need> now, List<Need> later,
-            RuleSettings s)
+        private static void AppendReasons(StringBuilder text, ItemUses uses, NeedTotals totals, NeedSource first,
+            bool wouldDo, RuleSettings s)
         {
             if (totals.NowMissing > 0)
-                AppendNames(NewLine(text), now);
+            {
+                var needs = MissingOf(uses, NeedTime.Now, totals.NowMissing, totals.NowMissingFir, s);
+                needs.Sort((a, b) => Compare(a, b, first));
+                AppendNames(NewLine(text), needs);
+            }
             else if (totals.AllMissing > 0)
-                AppendSources(NewLine(text), later);
+                AppendSources(NewLine(text), MissingOf(uses, NeedTime.Later, totals.AllMissing, totals.AllMissingFir, s));
+            else if (wouldDo)
+                NewLine(text).Append(Texts.WouldDoNow); // or the player sells what that quest takes
             else if (totals.Extra > 0)
                 NewLine(text).Append(s.LookAhead == LookAhead.NowOnly ? Texts.EnoughNow : Texts.EnoughForAll);
         }
 
         /// <summary>What is missing later on top of what is missing now.</summary>
-        private static void AppendMoreLater(StringBuilder text, NeedTotals totals, List<Need> later, RuleSettings s)
+        private static void AppendMoreLater(StringBuilder text, ItemUses uses, NeedTotals totals, RuleSettings s)
         {
             var more = totals.AllMissing - totals.NowMissing;
             if (totals.NowMissing == 0 || more == 0) return;
 
-            var sources = AppendSources(new StringBuilder(), later).ToString();
+            var needs = MissingOf(uses, NeedTime.Later, more, totals.AllMissingFir - totals.NowMissingFir, s);
             NewLine(text).Append("<color=").Append(s.LaterColor).Append('>')
                 .AppendFormat(Texts.MoreLater, Full(more)).Append(EndColor).Append(' ')
-                .Append(Dim(string.Format(Texts.ForUses, sources)));
+                .Append(Dim(string.Format(Texts.ForUses, AppendSources(new StringBuilder(), needs))));
+        }
+
+        /// <summary>
+        /// The needs that copies are missing for, as one entry for each source. When all of the missing ones have to
+        /// be found in raid, or none, the needs of the other kind have what they ask for.
+        /// </summary>
+        private static List<Need> MissingOf(ItemUses uses, NeedTime time, long missing, long fir, RuleSettings s)
+        {
+            if (s.Fir == FirMode.FollowEachNeed && (fir == 0 || fir == missing))
+            {
+                var needs = NeedsOf(uses, time, false, s, fir > 0);
+                // Later needs can take the found in raid copies that covered a need of now. None of them is it then.
+                if (needs.Count > 0) return needs;
+            }
+
+            return NeedsOf(uses, time, false, s);
         }
 
         /// <summary>The needs of one time, as one entry for each source.</summary>
-        internal static List<Need> NeedsOf(ItemUses uses, NeedTime time, bool byFir, RuleSettings s)
+        /// <param name="onlyFir">Only those for found in raid, or only the others. Null for all.</param>
+        internal static List<Need> NeedsOf(ItemUses uses, NeedTime time, bool byFir, RuleSettings s,
+            bool? onlyFir = null)
         {
             var needs = new List<Need>();
             if (time == NeedTime.Later && s.LookAhead == LookAhead.NowOnly) return needs;
 
             foreach (var need in uses.Needs)
             {
-                if (need.Time == time && StateRules.ModeOf(need.Source, s) != UseMode.Off)
+                if (need.Time == time && StateRules.ModeOf(need.Source, s) != UseMode.Off &&
+                    (onlyFir == null || need.Fir == onlyFir))
                     Merge(needs, need, byFir);
             }
 
@@ -342,9 +369,9 @@ namespace MoreCheckmarks.Rules
 
         internal static void AppendOwned(StringBuilder text, string label, long total, long fir)
         {
-            text.Append(label).Append(' ').Append(total);
+            text.Append(label).Append(' ').Append(Full(total));
             if (fir > 0)
-                text.Append("  ").AppendFormat(Texts.OwnedFoundInRaid, Orange(fir.ToString()));
+                text.Append("  ").AppendFormat(Texts.OwnedFoundInRaid, Orange(Full(fir)));
         }
 
         /// <summary>A name from the game or a mod, which must not be read as a tag.</summary>

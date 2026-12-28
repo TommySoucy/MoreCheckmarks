@@ -46,8 +46,8 @@ namespace MoreCheckmarks.Tests
         private static string Lines(params string[] lines) => string.Join("\n", lines);
 
         private static string Clean(ItemUses uses, Owned owned = default, bool wishlisted = false,
-            RuleSettings s = null) =>
-            Plain(TooltipText.Clean(uses, owned, wishlisted, s ?? new RuleSettings()));
+            RuleSettings s = null, bool wouldDo = false) =>
+            Plain(TooltipText.Clean(uses, owned, wishlisted, wouldDo, s ?? new RuleSettings()));
 
         private static string Detailed(ItemUses uses, Owned owned = default, bool wishlisted = false,
             RuleSettings s = null) =>
@@ -127,6 +127,58 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
+        public void OnlyWhatIsStillShortIsNamed()
+        {
+            var now = Uses(Quest("Big quest", 12), Quest("Second quest", 10), Quest("Shortage", 3, fir: true));
+            var later = Uses(Hideout("Now 1", 2), Hideout("Gym 1", 9, NeedTime.Later),
+                Quest("Shortage", 4, NeedTime.Later, true));
+
+            Assert.StartsWith("3 missing, found in raid\nShortage\n", Clean(now, new Owned(0, 22, 0, 0)));
+            Assert.StartsWith("1 missing\nBig quest, Second quest\n", Clean(now, new Owned(3, 24, 0, 0)));
+            Assert.StartsWith("4 missing, 3 must be found in raid\nBig quest, Second quest, +1 more\n",
+                Clean(now, new Owned(0, 21, 0, 0)));
+            Assert.StartsWith("4 missing for later, found in raid\n1 quest\n", Clean(later, new Owned(0, 11, 0, 0)));
+            Assert.Contains("\n13 more later for 1 upgrade, 1 quest\n", Clean(later));
+            // The quest has its four, and they are not there for the upgrades.
+            Assert.StartsWith("11 missing for later\n1 upgrade\n", Clean(later, new Owned(4, 4, 0, 0)));
+
+            later.Needs[0] = Quest("Now quest", 3, fir: true);
+            Assert.Contains("\n4 more later for 1 quest\n", Clean(later, new Owned(0, 9, 0, 0)));
+        }
+
+        [Fact]
+        public void ANeedOfNowThatLaterTakesTheCopiesOfStillHasAReason()
+        {
+            var uses = Uses(Hideout("Now 1", 2), Quest("Shortage", 2, NeedTime.Later, true));
+
+            Assert.StartsWith("2 missing for later\n1 quest\n", Clean(uses, new Owned(2, 2, 0, 0)));
+        }
+
+        [Fact]
+        public void AQuestForAnyOfSeveralIsNotForgottenWhenThereIsEnough()
+        {
+            var uses = Uses(Quest("A", 2));
+
+            Assert.StartsWith("2 extra\n" + Texts.WouldDoNow + "\n", Clean(uses, new Owned(0, 4, 0, 0), wouldDo: true));
+            Assert.StartsWith("You have enough\n" + Texts.WouldDoNow + "\n",
+                Clean(uses, new Owned(0, 2, 0, 0), wouldDo: true));
+            Assert.StartsWith("1 missing\nA\n", Clean(uses, new Owned(0, 1, 0, 0), wouldDo: true));
+        }
+
+        [Fact]
+        public void LaterHasItsOwnColour()
+        {
+            var settings = new RuleSettings { LaterColor = "#0A0B0C" };
+            var uses = Uses(Quest("A", 1), Quest("B", 1), Quest("C", 1), Quest("D", 5, NeedTime.Later));
+
+            Assert.StartsWith("<b><size=150%><color=#0A0B0C>5 missing for later</color></size></b>\n",
+                TooltipText.Clean(uses, new Owned(0, 3, 0, 0), false, false, settings));
+            var clean = TooltipText.Clean(uses, default, false, false, settings);
+            Assert.Contains("\n<color=#0A0B0C>5 more later</color> <color=#949DA0>for 1 quest</color>\n", clean);
+            Assert.Contains("A, B, <nobr>+1 more</nobr>\n", clean);
+        }
+
+        [Fact]
         public void LaterIsLeftOutWhenItIsCovered()
         {
             // The ten that are not found in raid are of no use now, but do for later.
@@ -158,7 +210,7 @@ namespace MoreCheckmarks.Tests
                                  "</color></size>";
 
             Assert.Equal(Lines(big, "Shortage", "<size=50%> </size>", stash,
-                "<size=88%><color=#949DA0>1 craft</color></size>"), TooltipText.Clean(uses, owned, false, settings));
+                "<size=88%><color=#949DA0>1 craft</color></size>"), TooltipText.Clean(uses, owned, false, false, settings));
             Assert.Equal(Lines(big, stash, "<size=50%> </size>",
                 "<margin-right=3em><b>Now</b></margin><line-height=0>",
                 "<align=right><b>3</b></align></line-height>",
@@ -564,7 +616,7 @@ namespace MoreCheckmarks.Tests
             uses.Crafts.Add(Craft("<Case", 2));
             uses.Barters.Add(Barter("<Trader", 1));
 
-            var clean = TooltipText.Clean(uses, default, false, new RuleSettings());
+            var clean = TooltipText.Clean(uses, default, false, false, new RuleSettings());
             var detailed = TooltipText.Detailed(uses, default, false, new RuleSettings());
 
             Assert.Contains("\u2039i>Mod", clean);
@@ -640,7 +692,7 @@ namespace MoreCheckmarks.Tests
         {
             var settings = new RuleSettings();
 
-            Assert.Null(TooltipText.Clean(ItemUses.None, new Owned(0, 3, 0, 0), false, settings));
+            Assert.Null(TooltipText.Clean(ItemUses.None, new Owned(0, 3, 0, 0), false, false, settings));
             Assert.Null(TooltipText.Detailed(ItemUses.None, new Owned(0, 3, 0, 0), false, settings));
             Assert.Equal("STASH 0\nOn wishlist", Clean(ItemUses.None, wishlisted: true));
             Assert.Equal("STASH 0\n\nOn wishlist", Detailed(ItemUses.None, wishlisted: true));
@@ -648,7 +700,7 @@ namespace MoreCheckmarks.Tests
             settings.Wishlist = UseMode.Off;
             settings.Crafts = UseMode.Off;
             var crafts = new ItemUses { Crafts = new List<CraftUse> { Craft("Item case", 1) } };
-            Assert.Null(TooltipText.Clean(crafts, default, true, settings));
+            Assert.Null(TooltipText.Clean(crafts, default, true, false, settings));
         }
 
         [Fact]
@@ -675,7 +727,7 @@ namespace MoreCheckmarks.Tests
 
         private static string OnMark(string gameText, bool gameSaysNeeded, bool keyHeld, ItemUses uses,
             RuleSettings s = null) =>
-            Plain(TooltipText.ForMark(gameText, gameSaysNeeded, uses, default, false, keyHeld,
+            Plain(TooltipText.ForMark(gameText, gameSaysNeeded, uses, default, false, false, keyHeld,
                 s ?? new RuleSettings()));
 
         private static string OnItem(string gameText, bool keyHeld, ItemUses uses, RuleSettings s = null) =>
@@ -774,6 +826,7 @@ namespace MoreCheckmarks.Tests
 
             Assert.Equal("Money", With(false));
             Assert.StartsWith("Money\n1,250,000 missing\nSTASH 0\n", With(true));
+            Assert.Contains("\nSTASH 1,000,000\n", Detailed(uses, new Owned(0, 1000000, 0, 0)));
         }
     }
 }

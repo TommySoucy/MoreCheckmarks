@@ -1,3 +1,4 @@
+using System;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.DragAndDrop;
@@ -7,12 +8,13 @@ using TMPro;
 namespace MoreCheckmarks.Game
 {
     /// <summary>
-    /// The tooltip that is open, of an item or of its checkmark. Changes its text with the details key, and puts
-    /// the game's own text back.
+    /// The tooltip that is open, of an item or of its checkmark. Adds to what the game says there, and changes it
+    /// with the details key.
     /// </summary>
     internal static class OpenTooltip
     {
         private static readonly OpenText Said = new OpenText();
+        private static readonly Func<string, Owned> OwnedOf = Tracker.OwnedOf;
 
         private static Tooltip _tip;
         private static TMP_Text _label;
@@ -118,10 +120,12 @@ namespace MoreCheckmarks.Game
             var uses = Tracker.Index.For(id);
             var owned = Tracker.OwnedOf(id);
             var wishlisted = Wishlist.Has(id, _item);
-            return _mark is null
-                ? TooltipText.ForItem(Said.GameText, id, uses, owned, wishlisted, _keyHeld, Settings.Rules)
-                : TooltipText.ForMark(Said.GameText, _gameSaysNeeded, uses, owned, wishlisted, _keyHeld,
-                    Settings.Rules);
+            if (_mark is null)
+                return TooltipText.ForItem(Said.GameText, id, uses, owned, wishlisted, _keyHeld, Settings.Rules);
+
+            var wouldDo = MarkRules.WouldDoNow(id, uses, owned, OwnedOf, Settings.Rules);
+            return TooltipText.ForMark(Said.GameText, _gameSaysNeeded, uses, owned, wishlisted, wouldDo, _keyHeld,
+                Settings.Rules);
         }
 
         private static bool IsOpen() => _tip && _tip.Displayed;

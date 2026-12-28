@@ -252,5 +252,20 @@ namespace MoreCheckmarks.Tests
 
             Assert.Equal(Mark.None, Resolve(Flexible(BoltOrNut()), settings));
         }
+
+        [Theory]
+        [InlineData(NeedTime.Now, UseMode.CheckmarkAndTooltip, 4, true)]
+        [InlineData(NeedTime.Now, UseMode.TooltipOnly, 4, true)]
+        [InlineData(NeedTime.Now, UseMode.Off, 4, false)]
+        [InlineData(NeedTime.Later, UseMode.CheckmarkAndTooltip, 4, false)]
+        [InlineData(NeedTime.Now, UseMode.CheckmarkAndTooltip, 6, false)]
+        public void TheTooltipKnowsWhenItWouldDo(NeedTime time, UseMode quests, long others, bool expected)
+        {
+            var uses = new ItemUses();
+            uses.Flexible.Add(new FlexibleNeed { ItemIds = new[] { "wire", "nut" }, Amount = 10, Time = time });
+
+            Assert.Equal(expected, MarkRules.WouldDoNow("wire", uses, new Owned(0, 4, 0, 0),
+                id => new Owned(0, others, 0, 0), new RuleSettings { Quests = quests }));
+        }
     }
 }

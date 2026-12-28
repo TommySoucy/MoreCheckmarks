@@ -92,6 +92,20 @@ namespace MoreCheckmarks.Rules
             return false;
         }
 
+        /// <summary>Whether a current quest that takes any of several items still wants some, for the tooltip.</summary>
+        public static bool WouldDoNow(string itemId, ItemUses uses, Owned owned, Func<string, Owned> ownedOf,
+            RuleSettings s)
+        {
+            if (s.Quests == UseMode.Off) return false;
+
+            foreach (var need in uses.Flexible)
+            {
+                if (need.Time == NeedTime.Now && !IsCovered(need, itemId, owned, ownedOf, s)) return true;
+            }
+
+            return false;
+        }
+
         /// <summary>Whether the accepted items are enough together.</summary>
         internal static bool IsCovered(FlexibleNeed need, string itemId, Owned owned, Func<string, Owned> ownedOf,
             RuleSettings s)
