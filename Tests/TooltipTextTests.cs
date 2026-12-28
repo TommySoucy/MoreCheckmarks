@@ -122,7 +122,7 @@ namespace MoreCheckmarks.Tests
 
             Assert.StartsWith("5 missing, found in raid\nShortage\n", Clean(fir, owned));
             Assert.StartsWith("5 missing for later, found in raid\n1 quest\n", Clean(later, owned));
-            Assert.StartsWith("5 missing, 3 found in raid\n", Clean(mixed, owned));
+            Assert.StartsWith("5 missing, 3 must be found in raid\n", Clean(mixed, owned));
             Assert.StartsWith("5 extra\n", Clean(fir, owned, s: ignore));
         }
 
@@ -153,19 +153,19 @@ namespace MoreCheckmarks.Tests
             var owned = new Owned(1, 2, 0, 0);
             var settings = new RuleSettings { NowColor = "#123456" };
             const string big = "<b><size=150%><color=#123456>2 missing</color></size></b>" +
-                               "<color=#dd831a>, found in raid</color>";
-            const string stash = "<size=88%><color=#7F888B>STASH 2  (<color=#dd831a>1</color> found in raid)" +
+                               ", <color=#dd831a><nobr>found in raid</nobr></color>";
+            const string stash = "<size=88%><color=#949DA0>STASH 2  (<color=#dd831a>1</color> found in raid)" +
                                  "</color></size>";
 
             Assert.Equal(Lines(big, "Shortage", "<size=50%> </size>", stash,
-                "<size=88%><color=#7F888B>1 craft</color></size>"), TooltipText.Clean(uses, owned, false, settings));
+                "<size=88%><color=#949DA0>1 craft</color></size>"), TooltipText.Clean(uses, owned, false, settings));
             Assert.Equal(Lines(big, stash, "<size=50%> </size>",
                 "<margin-right=3em><b>Now</b></margin><line-height=0>",
                 "<align=right><b>3</b></align></line-height>",
-                "<margin-right=3em>Shortage, <color=#dd831a>found in raid</color></margin><line-height=0>",
+                "<margin-right=3em>Shortage, <color=#dd831a><nobr>found in raid</nobr></color></margin><line-height=0>",
                 "<align=right>3</align></line-height>",
                 "<size=50%> </size>",
-                "<size=88%><b>Crafts</b> <color=#7F888B>Item case 2</color></size>"),
+                "<size=88%><b>Crafts</b> <color=#949DA0>Item case 2</color></size>"),
                 TooltipText.Detailed(uses, owned, false, settings));
         }
 
@@ -265,7 +265,7 @@ namespace MoreCheckmarks.Tests
             var settings = new RuleSettings { WhichWins = WhichWins.HideoutFirst };
 
             Assert.Equal(Lines(
-                "15 missing, 5 found in raid",
+                "15 missing, 5 must be found in raid",
                 "STASH 0",
                 "",
                 "Now = 15",
@@ -329,7 +329,7 @@ namespace MoreCheckmarks.Tests
                 Quest("One", 1, NeedTime.Later, fir: true, steps: 1));
 
             Assert.Equal(Lines(
-                "3 missing for later, 1 found in raid",
+                "3 missing for later, 1 must be found in raid",
                 "STASH 0",
                 "",
                 "Later = 3",
@@ -437,9 +437,9 @@ namespace MoreCheckmarks.Tests
             var ignore = new RuleSettings { Fir = FirMode.Ignore };
 
             // Its amounts together put it first.
-            Assert.Equal("9 missing, 3 found in raid\nShortage, Other\n\nSTASH 0", Clean(uses));
+            Assert.Equal("9 missing, 3 must be found in raid\nShortage, Other\n\nSTASH 0", Clean(uses));
             Assert.Equal(Lines(
-                "9 missing, 3 found in raid",
+                "9 missing, 3 must be found in raid",
                 "STASH 0",
                 "",
                 "Now = 9",
@@ -457,7 +457,7 @@ namespace MoreCheckmarks.Tests
             var uses = Uses(Quest("A", 3, fir: true), Quest("A", 2), Quest("B", 2), Quest("C", 1, fir: true),
                 Quest("C", 1));
 
-            Assert.Equal("9 missing, 4 found in raid\nA, B, +1 more\n\nSTASH 0", Clean(uses));
+            Assert.Equal("9 missing, 4 must be found in raid\nA, B, +1 more\n\nSTASH 0", Clean(uses));
         }
 
         [Fact]
@@ -467,7 +467,7 @@ namespace MoreCheckmarks.Tests
                 Hideout("Stash 2", 3, NeedTime.Later), Quest("Shortage", 1, NeedTime.Later, fir: true),
                 Quest("Shortage", 1, NeedTime.Later));
 
-            Assert.Equal("8 missing for later, 1 found in raid\n2 upgrades, 1 quest\n\nSTASH 0", Clean(uses));
+            Assert.Equal("8 missing for later, 1 must be found in raid\n2 upgrades, 1 quest\n\nSTASH 0", Clean(uses));
         }
 
         [Fact]
@@ -741,7 +741,7 @@ namespace MoreCheckmarks.Tests
             var settings = new RuleSettings { EnoughColor = "#010203" };
             string With(Owned owned) => TooltipText.ForItem("Bolts", "bolt", uses, owned, true, false, settings);
 
-            Assert.Equal("Bolts\n<b><color=#FFB52E>5 missing</color></b><color=#dd831a>, found in raid</color>",
+            Assert.Equal("Bolts\n<b><color=#FFB52E>5 missing</color></b>, <color=#dd831a><nobr>found in raid</nobr></color>",
                 With(new Owned(0, 9, 0, 0)));
             Assert.Equal("Bolts\n<b><color=#010203>2 extra</color></b>", With(new Owned(5, 5, 0, 2)));
         }

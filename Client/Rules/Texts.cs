@@ -14,7 +14,7 @@ namespace MoreCheckmarks.Rules
         public const string OwnedFoundInRaid = "({0} found in raid)";
 
         /// <summary>After how many are missing, when only some of them have to be found in raid.</summary>
-        public const string SomeFoundInRaid = "{0} found in raid";
+        public const string SomeFoundInRaid = "{0} must be found in raid";
 
         public const string Missing = "{0} missing";
         public const string MissingLater = "{0} missing for later";

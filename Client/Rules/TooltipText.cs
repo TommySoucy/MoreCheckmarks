@@ -17,7 +17,7 @@ namespace MoreCheckmarks.Rules
 
         internal const string FirColor = "#dd831a";
 
-        private const string DimColor = "#7F888B";
+        private const string DimColor = "#949DA0";
         private const string Small = "<size=88%>";
         private const string EndSize = "</size>";
         private const string EndColor = "</color>";
@@ -162,7 +162,7 @@ namespace MoreCheckmarks.Rules
             text.Append("<b>").Append(big ? "<size=150%>" : "").Append("<color=").Append(color).Append('>')
                 .Append(words).Append(EndColor).Append(big ? EndSize : "").Append("</b>");
             if (fir > 0)
-                text.Append(Orange(", " + (fir == missing
+                text.Append(", ").Append(Orange(Whole(fir == missing
                     ? Texts.FoundInRaid
                     : string.Format(Texts.SomeFoundInRaid, Full(fir)))));
         }
@@ -354,6 +354,9 @@ namespace MoreCheckmarks.Rules
 
         private static string Dim(string words) => "<color=" + DimColor + ">" + words + EndColor;
 
+        /// <summary>Words that stay on one line.</summary>
+        private static string Whole(string words) => "<nobr>" + words + "</nobr>";
+
         private static string Full(long number) => number.ToString("N0", CultureInfo.InvariantCulture);
 
         private static StringBuilder NewLine(StringBuilder text) => text.Append('\n');
@@ -393,7 +396,7 @@ namespace MoreCheckmarks.Rules
             }
 
             if (needs.Count > MaxNamed)
-                text.Append(", <nobr>").AppendFormat(Texts.More, needs.Count - MaxNamed).Append("</nobr>");
+                text.Append(", ").Append(Whole(string.Format(Texts.More, needs.Count - MaxNamed)));
         }
 
         /// <summary>How many sources there are.</summary>
@@ -464,8 +467,8 @@ namespace MoreCheckmarks.Rules
             RuleSettings s)
         {
             var left = Safe(label);
-            if (fir && s.Fir == FirMode.FollowEachNeed) left += ", " + Orange(Texts.FoundInRaid);
-            if (steps.Length > 0) left += ", " + Dim(steps);
+            if (fir && s.Fir == FirMode.FollowEachNeed) left += ", " + Orange(Whole(Texts.FoundInRaid));
+            if (steps.Length > 0) left += ", " + Dim(Whole(steps));
             AppendRow(text, left, Full(amount));
         }
 
