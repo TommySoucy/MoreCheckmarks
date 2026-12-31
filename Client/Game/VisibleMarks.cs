@@ -20,6 +20,9 @@ namespace MoreCheckmarks.Game
             public Item Item;
             public QuestController Quests;
 
+            /// <summary>What a hideout level asks for. The game's own checkmark says there that it must be found in raid.</summary>
+            public bool IsRequirement;
+
             /// <summary>The colour of the game's own checkmark, to give the panel back as it was.</summary>
             public Color GameColor;
 
@@ -40,6 +43,9 @@ namespace MoreCheckmarks.Game
 
         public static bool Any => Entries.Count > 0;
 
+        /// <summary>Set while the game draws an item that a hideout level asks for.</summary>
+        public static bool DrawingRequirement { get; set; }
+
         /// <summary>The game has just drawn its own checkmark, or none.</summary>
         public static void Shown(QuestItemViewPanel panel, QuestController quests, Item item)
         {
@@ -54,6 +60,7 @@ namespace MoreCheckmarks.Game
 
             entry.Item = item;
             entry.Quests = quests;
+            entry.IsRequirement |= DrawingRequirement; // the game may draw it again later, on its own
             entry.GameSaysNeeded = null;
             Draw(entry, true);
 
@@ -131,9 +138,9 @@ namespace MoreCheckmarks.Game
 
         private static void Draw(Entry entry, bool justShown)
         {
-            if (!IsExamined(entry))
+            // The uses of an item that is not examined would tell what it is.
+            if (entry.IsRequirement || !IsExamined(entry))
             {
-                // Its uses would tell what it is.
                 if (entry.Mark != null) entry.Panel._questIconImage.color = entry.GameColor;
                 entry.Mark = null;
                 return;

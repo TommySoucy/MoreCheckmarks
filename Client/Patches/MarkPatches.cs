@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using EFT.Hideout;
 using EFT.InventoryLogic;
 using EFT.Quests;
 using EFT.UI;
@@ -32,6 +33,29 @@ namespace MoreCheckmarks.Patches
                 Tracker.LogOnce(nameof(MarkShowPatch), e);
             }
         }
+    }
+
+    /// <summary>
+    /// The game draws an item that the next level of a hideout area asks for. Its checkmark is not about a copy the
+    /// player has: it says that the level takes only items found in raid.
+    /// </summary>
+    internal sealed class RequirementShowPatch : ModulePatch
+    {
+        public static int Runs;
+
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.Method(typeof(ItemRequirementPanel), nameof(ItemRequirementPanel.Show));
+
+        [PatchPrefix]
+        public static void Prefix()
+        {
+            Runs++;
+            VisibleMarks.DrawingRequirement = true;
+        }
+
+        /// <summary>Also when the game fails in between, or no item would get a checkmark any more.</summary>
+        [PatchFinalizer]
+        public static void Finalizer() => VisibleMarks.DrawingRequirement = false;
     }
 
     /// <summary>The game puts the view of an item away, to use it again for another one.</summary>
