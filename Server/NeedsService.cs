@@ -8,6 +8,7 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Services.Commerce;
 
@@ -27,7 +28,8 @@ public class NeedsService(
     HideoutTable hideoutTable,
     TemplateTable templateTable,
     LocaleTable localeTable,
-    FenceService fenceService)
+    FenceService fenceService,
+    QuestConfig questConfig)
 {
     private static readonly string[] ObjectiveKinds =
         ["HandoverItem", "FindItem", "LeaveItemAtLocation", "PlaceBeacon"];
@@ -89,13 +91,14 @@ public class NeedsService(
             statuses.TryAdd(quest.QId, quest.Status);
         }
 
+        var outOfReach = OutOfReach(quests, statuses);
         var exclusive = ExclusivePairs(quests);
         foreach (var quest in quests)
         {
             try
             {
                 string id = quest.Id;
-                if (excluded.Contains(id) || NeverCounts(quest, profile))
+                if (excluded.Contains(id) || outOfReach.Contains(id) || NeverCounts(quest, profile))
                 {
                     excluded.Add(id);
                     continue;
@@ -136,6 +139,48 @@ public class NeedsService(
         || questAvailabilityHelper.QuestIsForOtherSide(profile.Info!.Side, quest.Id)
         || string.Equals(quest.ProgressSource, "arena", StringComparison.OrdinalIgnoreCase)
         || !quest.PrestigeLevelRequirementsMet(profile);
+
+    /// <summary>
+    /// Quests that are no longer in the game but still in the data. SPT never sends retired ones to the client, and
+    /// other withheld ones only to a player who already has them (QuestHelper.GetClientQuests). Quests that can only
+    /// follow one of them are out of reach too.
+    /// </summary>
+    private HashSet<string> OutOfReach(List<Quest> quests, Dictionary<string, QuestStatusEnum> statuses)
+    {
+        var neverOffered = new List<string>();
+        var waiting = new Dictionary<string, List<string[]>>();
+        foreach (var quest in quests)
+        {
+            try
+            {
+                string id = quest.Id;
+                var status = statuses.GetValueOrDefault(id, QuestStatusEnum.Locked);
+                if (questConfig.RetiredQuests.Contains(quest.Id)
+                    || (questConfig.WithheldQuests.Contains(quest.Id)
+                        && status is QuestStatusEnum.Locked or QuestStatusEnum.AvailableForStart))
+                {
+                    neverOffered.Add(id);
+                }
+                // Story quests start by rules of their own.
+                else if (status == QuestStatusEnum.Locked && quest.IsStoryQuest != true)
+                {
+                    waiting[id] = (quest.Conditions.AvailableForStart ?? [])
+                        .Where(condition => condition.ConditionType == "Quest" && !IsMet(condition))
+                        .Select(condition => Targets(condition).ToArray())
+                        .ToList();
+                }
+            }
+            catch (Exception ex)
+            {
+                Skipped("start conditions of quest", quest?.Id, ex);
+            }
+        }
+
+        return QuestReach.OutOfReach(neverOffered, waiting);
+
+        bool IsMet(QuestCondition condition) => Targets(condition).Exists(target =>
+            condition.Status?.Contains(statuses.GetValueOrDefault(target, QuestStatusEnum.Locked)) == true);
+    }
 
     /// <summary>Which quests rule each other out: one fails when the other is completed.</summary>
     private Dictionary<string, HashSet<string>> ExclusivePairs(List<Quest> quests)

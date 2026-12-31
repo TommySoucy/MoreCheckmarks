@@ -17,6 +17,7 @@
     <!-- Link the pure source under test; no game/Unity dependencies. -->
     <Compile Include="..\Client\Rules\*.cs" />
     <Compile Include="..\Server\MoreCheckmarksServerConfig.cs" />
+    <Compile Include="..\Server\QuestReach.cs" />
   </ItemGroup>
 
 </Project>
