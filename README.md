@@ -1,4 +1,4 @@
-# MoreCheckmarks v4.2.1 for SPT 5.0
+# MoreCheckmarks v4.2.2 for SPT 5.0
 
 Checkmarks and tooltips on the items you need for quests, the hideout, your wishlist, crafts and barters.
 
@@ -179,7 +179,7 @@ To find a quest ID, open `quest-id-reference.txt` in the same folder. The server
 
 Restart the server after changing `config.json`.
 
-Quests of the other faction, Arena quests and quests above your prestige level are always left out.
+Quests that are no longer in the game, quests of the other faction, Arena quests and quests above your prestige level are always left out.
 
 ---
 
@@ -212,6 +212,10 @@ Original mod by **TommySoucy**. SPT 4.0 port and new features by TommySoucy & Be
 ---
 
 ## Changelog
+
+### v4.2.2
+
+- Quests that are no longer in the game, such as The Blood of War - Part 2, no longer count. SPT still has them in its data, but never offers them.
 
 ### v4.2.1
 
