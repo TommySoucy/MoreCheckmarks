@@ -41,6 +41,7 @@ namespace MoreCheckmarks.Game
 
             known.Name = GameItems.Localized(template.NameLocaleKey);
             known.Story = template.IsMainQuest;
+            if (!QuestInputs.IsAccepted(known.Status)) known.TraderId = template.TraderId;
             known.Objectives = new List<ObjectiveInput>();
             if (template.Conditions.TryGetValue(EQuestStatus.AvailableForFinish, out var conditions))
                 AddObjectives(quest, conditions, known.Objectives, new HashSet<string>(StringComparer.Ordinal));

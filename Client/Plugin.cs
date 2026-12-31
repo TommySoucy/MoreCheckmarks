@@ -33,6 +33,7 @@ namespace MoreCheckmarks
             Enable(new InventoryOpenPatch());
             Enable(new ItemHoverPatch());
             Enable(new MarkShowPatch());
+            Enable(new RequirementShowPatch());
             Enable(new ItemViewKillPatch());
             Enable(new MarkTooltipPatch());
             Enable(new ItemTooltipPatch());

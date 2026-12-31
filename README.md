@@ -1,4 +1,4 @@
-# MoreCheckmarks v4.2.0 for SPT 5.0
+# MoreCheckmarks v4.2.1 for SPT 5.0
 
 Checkmarks and tooltips on the items you need for quests, the hideout, your wishlist, crafts and barters.
 
@@ -25,13 +25,15 @@ An item with several uses shows one mark. The order is: needed now, would do, wi
 
 **Now and later**
 
-- **Now:** quests you have accepted or can accept, and the next level of a hideout area once its other requirements (areas, traders, skills) are met.
+- **Now:** quests you have accepted or can accept from a trader you have unlocked, and the next level of a hideout area once its other requirements (areas, traders, skills) are met.
 - **Later:** quests that are still locked, and all other hideout levels.
 - Finished quests, built hideout levels and levels under construction do not count.
 
 **What you have** is your stash plus what you carry. In a Scav raid the needs are still your PMC's: the stash line includes the gear your PMC left at home, and "ON YOU" is what the Scav carries.
 
 Roubles, dollars and euros never get a checkmark. You can still see their uses with the details key.
+
+On the upgrade screen of a hideout area, a checkmark on a required item is the game's own: that item must be found in raid.
 
 Special quest items, and weapons that fit a weapon assembly quest you have accepted, are marked as needed now.
 
@@ -210,6 +212,11 @@ Original mod by **TommySoucy**. SPT 4.0 port and new features by TommySoucy & Be
 ---
 
 ## Changelog
+
+### v4.2.1
+
+- Quests of traders you have not unlocked yet now count as later. Before, they were marked as needed now, also with "Now only".
+- The upgrade screen of a hideout area shows the game's own checkmarks again, so you can see which items must be found in raid.
 
 ### v4.2.0
 

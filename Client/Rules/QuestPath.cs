@@ -87,7 +87,7 @@ namespace MoreCheckmarks.Rules
 
         /// <summary>How far an accepted quest, or one that can be accepted, is.</summary>
         public static string NowText(string questId, PageWorld world) =>
-            world.StatusOf(questId) is "Started" or "AvailableForFinish" ? Texts.Accepted : Texts.ReadyToAccept;
+            QuestInputs.IsAccepted(world.StatusOf(questId)) ? Texts.Accepted : Texts.ReadyToAccept;
 
         /// <summary>Adds what blocks this quest itself, besides other quests.</summary>
         private static void AddReasons(Reasons reasons, string questId, PageWorld world)

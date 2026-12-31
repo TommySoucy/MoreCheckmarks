@@ -42,6 +42,9 @@ namespace MoreCheckmarks.Game
             Make<Il2CppSystem.Action<Profile.TraderInfo>>(
                 (Action<Profile.TraderInfo>)(_ => Tracker.NeedsDue("trader level")));
 
+        private static readonly Il2CppSystem.Action TraderAvailable =
+            Make<Il2CppSystem.Action>((Action)(() => Tracker.NeedsDue("trader available")));
+
         private static readonly Il2CppSystem.Action<BaseSkill> SkillLevel =
             Make<Il2CppSystem.Action<BaseSkill>>((Action<BaseSkill>)(_ => Tracker.NeedsDue("skill level")));
 
@@ -105,13 +108,30 @@ namespace MoreCheckmarks.Game
             }
         }
 
-        /// <summary>Hideout levels, crafts and barters depend on trader and skill levels.</summary>
+        /// <summary>Quests, hideout levels, crafts and barters depend on traders and skill levels.</summary>
         public static void Listen(Profile profile)
         {
             Add(() => profile, p => p.add_OnTraderLoyaltyChanged(TraderLevel),
                 p => p.remove_OnTraderLoyaltyChanged(TraderLevel));
             Add(() => profile.Skills, s => s.add_OnSkillLevelChanged(SkillLevel),
                 s => s.remove_OnSkillLevelChanged(SkillLevel));
+
+            // The event above does not come when a trader is unlocked.
+            try
+            {
+                foreach (var pair in profile.TradersInfo)
+                {
+                    var trader = pair.Value;
+                    if (trader == null) continue;
+
+                    Add(() => trader, t => t.add_OnAvailabilityChanged(TraderAvailable),
+                        t => t.remove_OnAvailabilityChanged(TraderAvailable));
+                }
+            }
+            catch (Exception e)
+            {
+                Tracker.LogOnce("Could not listen to the traders", e);
+            }
         }
 
         public static void ListenToLanguage()
