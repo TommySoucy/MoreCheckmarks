@@ -15,6 +15,9 @@ namespace MoreCheckmarks.Rules
         /// <summary>A daily or weekly quest.</summary>
         public bool Repeatable;
 
+        /// <summary>Who gives it. Null when that does not matter, because it is accepted or no need.</summary>
+        public string TraderId;
+
         /// <summary>Null when the game has no name for it.</summary>
         public string Name;
 
@@ -72,6 +75,17 @@ namespace MoreCheckmarks.Rules
     /// <summary>Puts the quests of the game and of the server together.</summary>
     public static class QuestInputs
     {
+        /// <summary>
+        /// BTR Driver and Lightkeeper. The player meets them in the raid, so they give their quests although they
+        /// stay locked for good.
+        /// </summary>
+        private static readonly HashSet<string> TradersInRaid = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "656f0f98d80a697f855d34b1", "638f541a29ffd1183d187f57"
+        };
+
+        public static bool IsAccepted(string status) => status is "Started" or "AvailableForFinish";
+
         /// <summary>When a quest with this status counts. Null when it is not a need.</summary>
         public static NeedTime? TimeOf(string status, bool repeatable)
         {
@@ -130,7 +144,9 @@ namespace MoreCheckmarks.Rules
         /// The game decides about every quest it knows, also that it is not a need any more. All others come
         /// from the server and are Later.
         /// </summary>
-        public static List<QuestInput> Merge(IReadOnlyCollection<KnownQuest> known, ServerQuests server)
+        /// <param name="traders">Every trader the player knows, by id.</param>
+        public static List<QuestInput> Merge(IReadOnlyCollection<KnownQuest> known, ServerQuests server,
+            IReadOnlyDictionary<string, TraderState> traders)
         {
             server.FindNames();
             var quests = new List<QuestInput>(server.Later.Count + known.Count);
@@ -141,8 +157,12 @@ namespace MoreCheckmarks.Rules
                 if (!(TimeOf(quest.Status, quest.Repeatable) is NeedTime time)) continue;
 
                 server.ById.TryGetValue(quest.Id, out var sent);
-                quests.Add(Input(quest.Id, sent == null || sent.HasName ? quest.Name : null,
-                    sent?.Story ?? quest.Story, time, quest.Objectives, sent));
+                var story = sent?.Story ?? quest.Story;
+                var waits = time == NeedTime.Now && !story && WaitsForTrader(quest, traders);
+                var input = Input(quest.Id, sent == null || sent.HasName ? quest.Name : null, story,
+                    waits ? NeedTime.Later : time, quest.Objectives, sent);
+                input.OtherGate |= waits;
+                quests.Add(input);
             }
 
             foreach (var quest in server.Later)
@@ -152,6 +172,14 @@ namespace MoreCheckmarks.Rules
 
             return quests;
         }
+
+        /// <summary>
+        /// The game calls a quest available as soon as its own conditions are met, also when nobody can accept it
+        /// because its trader is still locked. Not for story quests: dialogues hand those out.
+        /// </summary>
+        private static bool WaitsForTrader(KnownQuest quest, IReadOnlyDictionary<string, TraderState> traders) =>
+            !IsAccepted(quest.Status) && quest.TraderId != null && !TradersInRaid.Contains(quest.TraderId) &&
+            traders.TryGetValue(quest.TraderId, out var trader) && !trader.Unlocked;
 
         /// <summary>
         /// Quests that never count: those of the server, and those that can never be completed any more. The

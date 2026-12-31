@@ -528,7 +528,7 @@ namespace MoreCheckmarks.Game
 
                 var read = Stopwatch.GetElapsedTime(start);
 
-                var quests = QuestInputs.Merge(_known.Values, _server);
+                var quests = QuestInputs.Merge(_known.Values, _server, Traders);
                 var excluded = QuestInputs.Excluded(_known.Values, _server);
                 Index = NeedsBuilder.Build(quests, Levels,
                     RecipeInputs.Crafts(_payload.Crafts, AreaLevels, GameItems.ItemName, GameItems.IsUsable),
