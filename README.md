@@ -1,4 +1,4 @@
-# MoreCheckmarks v4.1.1 for SPT 5.0
+# MoreCheckmarks v4.2.0 for SPT 5.0
 
 Checkmarks and tooltips on the items you need for quests, the hideout, your wishlist, crafts and barters.
 
@@ -51,7 +51,20 @@ In a raid, the name of a loose item is drawn in the colour of its checkmark.
 
 ## Tooltips
 
-Put the mouse on a checkmark to see a short summary: what you have, what you need now and later, and how many other uses there are.
+Put the mouse on an item to see how many you are missing, or how many you have extra. No key needed.
+
+![The number under the name of an item](Client/hub/example8.png)
+
+| Line | Meaning |
+|---|---|
+| "3 missing" | Quests or hideout levels you can do now need 3 more |
+| "3 missing for later" | You have enough for now, but not for later |
+| "2 extra" | You have 2 more than all quests and hideout levels need, now and later |
+| "You have enough" | You have exactly what they need |
+
+When some of the missing ones must be found in raid, the line says so. Items that no quest or hideout level needs show only their name, and so do roubles, dollars and euros.
+
+Put the mouse on a checkmark to see what the number is about: what is short now, what is missing later, what you have, and how many other uses there are.
 
 ![The short tooltip](Client/hub/example2.png)
 
@@ -61,10 +74,11 @@ Hold the **details key** (Left Alt by default) for the detailed tooltip: quests 
 
 A mark looks paler on a cell the game highlights, as on the bolts under the mouse in these two pictures.
 
-The details key works on any item, with or without a checkmark: hold it while the mouse is on the item, and the list is added under the item's name. An item with no uses, or one that is not searched yet, shows nothing extra.
+The details key works on any item, with or without a checkmark: hold it while the mouse is on the item, and the list appears under the item's name. An item with no uses, or one that is not searched yet, shows nothing extra.
 
-- Amounts are what is needed, not what is missing. What you already handed in is taken off.
-- "Any of several items" lists quests that accept this item or others. Their amounts are not added to Now or Later.
+- The big number is what is missing. The amounts in the lists are what each quest or level needs, whatever you have. What you already handed in is taken off.
+- "Any of several items" lists quests that accept this item or others. Their amounts are not added to Now or Later, and do not count for "missing" or "extra". While you have enough for the rest but such a quest is still open, the tooltip of the checkmark says that the item would do for it.
+- Crafts and barters do not count for "missing" or "extra" either.
 - "3 quests away" after a quest means that only other quests stand in the way, and how many.
 - Story quests without a name are shown as "Main story", other nameless quests as "Hidden quest".
 
@@ -117,7 +131,7 @@ Changes apply at once, also to checkmarks already on screen.
 | Crafts | Tooltip only / Checkmark + tooltip / Off | |
 | Barters | Tooltip only / Checkmark + tooltip / Off | |
 
-**Tooltip only** means the use gives no checkmark. It is still listed in the tooltip of an item that has a checkmark for another reason. On any other item, hold the details key to see it.
+**Tooltip only** means the use gives no checkmark. It is still listed in the tooltip of an item that has a checkmark for another reason. On any other item, hold the details key to see it. Quests and hideout levels also still count for the number under the item's name.
 
 With **Quests** set to "Off" or "Tooltip only", the game's own checkmark on special quest items and on weapons that fit a quest is hidden too.
 
@@ -196,6 +210,12 @@ Original mod by **TommySoucy**. SPT 4.0 port and new features by TommySoucy & Be
 ---
 
 ## Changelog
+
+### v4.2.0
+
+- The tooltip now starts with how many you are missing, or how many you have extra, in big coloured text.
+- New: that number is also under the name of every item a quest or hideout level needs, without a key.
+- The detailed tooltip has its amounts lined up on the right.
 
 ### v4.1.1
 

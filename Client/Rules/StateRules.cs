@@ -3,7 +3,10 @@ using System;
 namespace MoreCheckmarks.Rules
 {
     /// <param name="All">Now and later together.</param>
-    public readonly record struct NeedTotals(long Now, long NowMissing, long All, long AllMissing);
+    /// <param name="NowMissingFir">How many of the missing ones have to be found in raid.</param>
+    /// <param name="Extra">How many are left when every need has its copies. 0 when there are no needs.</param>
+    public readonly record struct NeedTotals(long Now, long NowMissing, long All, long AllMissing,
+        long NowMissingFir, long AllMissingFir, long Extra);
 
     /// <summary>Compares what an item is needed for with what the player owns.</summary>
     public static class StateRules
@@ -16,8 +19,10 @@ namespace MoreCheckmarks.Rules
             public long Total => Fir + Any;
 
             /// <summary>How many are still missing. Copies found in raid are set aside for the needs that ask for them.</summary>
-            public long MissingWith(Owned owned) => Math.Max(0, Fir - owned.Fir) +
+            public long MissingWith(Owned owned) => MissingFirWith(owned) +
                                                     Math.Max(0, Any - (owned.Total - Math.Min(owned.Fir, Fir)));
+
+            public long MissingFirWith(Owned owned) => Math.Max(0, Fir - owned.Fir);
 
             public bool CoveredBy(Owned owned) => owned.Fir >= Fir && owned.Total - Fir >= Any;
 
@@ -46,18 +51,14 @@ namespace MoreCheckmarks.Rules
             return all.CoveredBy(owned) ? ItemState.Enough : ItemState.Later;
         }
 
-        /// <summary>Whether there are needs, from uses that are not off, and all of them are covered.</summary>
-        public static bool AllCovered(ItemUses uses, Owned owned, RuleSettings s)
-        {
-            Sum(uses, s, true, out _, out var all);
-            return (all.Fir > 0 || all.Any > 0) && all.CoveredBy(owned);
-        }
-
         /// <summary>The amounts that are needed and missing, from uses that are not off.</summary>
         public static NeedTotals Totals(ItemUses uses, Owned owned, RuleSettings s)
         {
             Sum(uses, s, true, out var now, out var all);
-            return new NeedTotals(now.Total, now.MissingWith(owned), all.Total, all.MissingWith(owned));
+            var missing = all.MissingWith(owned);
+            var extra = all.Total > 0 && missing == 0 ? owned.Total - all.Total : 0;
+            return new NeedTotals(now.Total, now.MissingWith(owned), all.Total, missing,
+                now.MissingFirWith(owned), all.MissingFirWith(owned), extra);
         }
 
         internal static UseMode ModeOf(NeedSource source, RuleSettings s) =>

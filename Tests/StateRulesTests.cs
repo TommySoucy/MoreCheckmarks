@@ -20,7 +20,7 @@ namespace MoreCheckmarks.Tests
             StateRules.ForCopy(uses, owned, copyIsFir, settings ?? new RuleSettings());
 
         private static bool Covered(ItemUses uses, Owned owned, RuleSettings settings = null) =>
-            StateRules.AllCovered(uses, owned, settings ?? new RuleSettings());
+            Totals(uses, owned, settings) is { All: > 0, AllMissing: 0 };
 
         [Fact]
         public void DefaultsAreTheSpecDefaults()
@@ -128,7 +128,7 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
-        public void TooltipOnlyStillCountsForAllCovered()
+        public void TooltipOnlyStillCountsForTheTotals()
         {
             var settings = new RuleSettings { Hideout = UseMode.TooltipOnly };
             var uses = Uses(Quest(2), Hideout(3));
@@ -142,7 +142,7 @@ namespace MoreCheckmarks.Tests
         }
 
         [Fact]
-        public void AllCoveredIgnoresFlexibleNeeds()
+        public void TheTotalsIgnoreFlexibleNeeds()
         {
             var flexible = new FlexibleNeed { ItemIds = new[] { "bolt", "nut" }, Amount = 5, Time = NeedTime.Now };
             var uses = Uses(Quest(2));
@@ -160,6 +160,46 @@ namespace MoreCheckmarks.Tests
 
             Assert.Equal(ItemState.Now, State(uses, Stash(0, int.MaxValue), false));
             Assert.False(Covered(uses, Stash(0, int.MaxValue)));
+        }
+    
+        // ---- What is missing and what is extra
+
+        private static NeedTotals Totals(ItemUses uses, Owned owned, RuleSettings settings = null) =>
+            StateRules.Totals(uses, owned, settings ?? new RuleSettings());
+
+        [Theory]
+        [InlineData(2, 6, 61, 0)]
+        [InlineData(8, 0, 55, 0)]
+        [InlineData(63, 0, 0, 0)]
+        [InlineData(65, 0, 0, 2)]
+        public void MissingThenExtra(long owned, long nowMissing, long allMissing, long extra)
+        {
+            var uses = Uses(Quest(8), Hideout(55, time: NeedTime.Later));
+
+            Assert.Equal(new NeedTotals(8, nowMissing, 63, allMissing, 0, 0, extra), Totals(uses, Stash(1, owned - 1)));
+        }
+
+        [Fact]
+        public void MissingFoundInRaidIsCountedApart()
+        {
+            var fir = Uses(Quest(5, true));
+            var mixed = Uses(Quest(3, true), Hideout(2), Hideout(4, true, NeedTime.Later));
+
+            Assert.Equal(new NeedTotals(5, 5, 5, 5, 5, 5, 0), Totals(fir, Stash(0, 10)));
+            Assert.Equal(new NeedTotals(5, 5, 9, 9, 3, 7, 0), Totals(mixed, default));
+            Assert.Equal(new NeedTotals(5, 0, 5, 0, 0, 0, 5),
+                Totals(fir, Stash(0, 10), new RuleSettings { Fir = FirMode.Ignore }));
+        }
+
+        [Fact]
+        public void ExtraIsWhatNoNeedTakes()
+        {
+            Assert.Equal(2, Totals(Uses(Quest(5, true)), Stash(5, 2)).Extra);
+            Assert.Equal(0, Totals(new ItemUses(), Stash(2, 2)).Extra);
+
+            var later = Uses(Quest(8), Hideout(55, time: NeedTime.Later));
+            Assert.Equal(2, Totals(later, Stash(0, 10), new RuleSettings { LookAhead = LookAhead.NowOnly }).Extra);
+            Assert.Equal(0, Totals(later, Stash(0, 10)).Extra);
         }
     }
 }
